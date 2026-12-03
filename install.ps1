@@ -90,7 +90,7 @@ function Choose([string]$title, [string[]]$options) {
 }
 
 if (-not $Wallpapers -and (Choose 'Wallpapers' @(
-        'DisplayX set: 4 photos, nothing to set up',
+        'DisplayX set: 5 pictures, nothing to set up',
         'My own photos: pick a folder on this PC')) -eq 1) {
     $Wallpapers = Ask 'Folder of photos' ''
 }

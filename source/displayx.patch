@@ -176,10 +176,10 @@ index 4cf0143b..ef7bf641 100644
          return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
      }
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/Config.java b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-index eaccada9..4d572ee2 100644
+index eaccada9..f6d04ea2 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-@@ -209,6 +209,77 @@ final class Config {
+@@ -209,6 +209,80 @@ final class Config {
      final List<RaceWeekend.Race> raceCalendar;
      /** Cinematic top shelf (config.xml, cinematic_home): the focused dock app's artwork behind a larger shelf. */
      final boolean cinematicHome;
@@ -205,6 +205,9 @@ index eaccada9..4d572ee2 100644
 +    /** gtv_home's big soft shadows under the clock and greeting (theme key text_shadows, default on). Some MediaTek GPUs
 +     *  draw them as a grey box; off leaves a short light shadow. */
 +    boolean textShadows = true;
++    /** gtv_home draws its shadowed text in software (theme key software_shadows, default off): a Mali GPU on a TCL
++     *  (mt5879) draws any wider text shadow as a dark box, whatever its size. */
++    boolean softwareShadows;
 +    /** gtv_home says when the highlighted app was last opened (theme key gtv_last_opened). */
 +    boolean gtvLastOpened;
 +    /** The cinematic shelf's "Last opened" line under the app's name (theme key last_opened). */
@@ -257,7 +260,7 @@ index eaccada9..4d572ee2 100644
      /** The glow in the focused app's colour behind the dock (config.xml, ambient_glow); false keeps the background plain. */
      final boolean ambientGlow;
      /** The focus highlight in the focused app's colour on every tile (config.xml, app_glow), as cinematic_home does for the dock. */
-@@ -674,7 +745,7 @@ final class Config {
+@@ -674,7 +748,7 @@ final class Config {
          Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                  string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
  
@@ -266,7 +269,7 @@ index eaccada9..4d572ee2 100644
                  packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                  Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
                  openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
-@@ -689,6 +760,39 @@ final class Config {
+@@ -689,6 +763,40 @@ final class Config {
                  Math.max(0, Math.min(90, clockWallpaperDim)), clockGlow, glassStyle, singleRow && dockRow, dockBandAll, lunar, lunarOffset,
                  dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly,
                  Math.max(0, Math.min(600, openOnStartNetworkWait)), iconOnlyVpn);
@@ -279,6 +282,7 @@ index eaccada9..4d572ee2 100644
 +        cfg.gtvHome = json != null && bool(json, "gtv_home", false);
 +        cfg.gtvAppColour = json != null && bool(json, "gtv_app_colour", false);
 +        cfg.textShadows = json == null || bool(json, "text_shadows", true);
++        cfg.softwareShadows = json != null && bool(json, "software_shadows", false);
 +        cfg.gtvLastOpened = json != null && bool(json, "gtv_last_opened", false);
 +        cfg.lastOpened = json == null || bool(json, "last_opened", true);
 +        cfg.greetingQuirks = json != null && bool(json, "greeting_quirks", false);
@@ -477,10 +481,10 @@ index 00000000..74135eee
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
 new file mode 100644
-index 00000000..d589720b
+index 00000000..e78f6604
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
-@@ -0,0 +1,1517 @@
+@@ -0,0 +1,1624 @@
 +package com.gathin.tvhome;
 +
 +import android.animation.ArgbEvaluator;
@@ -525,6 +529,7 @@ index 00000000..d589720b
 +import android.view.ViewGroup;
 +import android.view.ViewOutlineProvider;
 +import android.view.animation.DecelerateInterpolator;
++import android.view.ViewTreeObserver;
 +import android.widget.FrameLayout;
 +import android.widget.HorizontalScrollView;
 +import android.widget.ImageView;
@@ -535,6 +540,7 @@ index 00000000..d589720b
 +
 +import java.io.File;
 +import java.io.InputStream;
++import java.util.ArrayDeque;
 +import java.util.ArrayList;
 +import java.util.Arrays;
 +import java.util.Calendar;
@@ -583,40 +589,125 @@ index 00000000..d589720b
 +    /** The welcome line over the clock, new each time Home opens. %s is the owner's name. */
 +    private static final String[] WELCOME = {
 +            "What's on the agenda, %s?", "Back at it, %s.", "Good to see you, %s.", "What shall we watch, %s?",
-+            "Ready when you are, %s.", "One more episode, %s?", "Sit back, %s. I've got this.", "The couch missed you, %s.",
-+            "How's it going, %s?", "What are we in the mood for, %s?", "Welcome back, %s.", "Pick something good, %s.",
-+            "Snacks ready, %s?", "No ads here, %s. You're welcome.", "Your move, %s.", "Remote's all yours, %s.",
-+            "Let's find something great, %s.", "Nice to have you back, %s.", "What'll it be tonight, %s?",
-+            "Same show again, %s? No judgement.", "Work hard, watch harder, %s.", "You've earned this, %s.",
-+            "Just one episode, %s. We both know.", "Lights down, %s?", "What's on your mind, %s?",
++            "Ready when you are, %s.", "One more episode, %s?", "Sit back, %s. I've got this.",
++            "The couch missed you, %s.", "How's it going, %s?", "What are we in the mood for, %s?",
++            "Welcome back, %s.", "Pick something good, %s.", "Snacks ready, %s?", "No ads here, %s. You're welcome.",
++            "Your move, %s.", "Remote's all yours, %s.", "Let's find something great, %s.",
++            "Nice to have you back, %s.", "What'll it be tonight, %s?", "Same show again, %s? No judgement.",
++            "Work hard, watch harder, %s.", "You've earned this, %s.", "Just one episode, %s. We both know.",
++            "Lights down, %s?", "What's on your mind, %s?", "Popcorn status, %s?", "The sofa called, %s. It said hi.",
++            "Let's not scroll for an hour, %s.", "Trust your gut, %s. Press play.",
++            "Plot twist, %s: you pick fast today.", "Ten minutes of browsing, %s. Tops.",
++            "Something new or an old favourite, %s?", "Comfort show, %s? Say no more.", "Phone down, %s. Screen up.",
++            "Clear schedule, %s? Lucky you.", "Rewatch o'clock, %s.", "Feet up, %s. Officially.",
++            "Your queue misses you, %s.", "Fancy a documentary, %s? Or not.", "Laugh or cry, %s?",
++            "Let the binge begin, %s.", "I warmed up the screen, %s.", "Big screen, small worries, %s.",
++            "Cinema's open, %s. No queue.", "Front row seat, %s. As always.", "Pause anytime, %s. That's the beauty.",
++            "No spoilers, %s. Promise.", "Subtitles on, %s? Respect.", "Volume check, %s. Neighbours fine?",
++            "Who's got the remote, %s? Oh, you.", "A classic, %s? Or something risky?", "Mood: unbothered, %s.",
++            "Hello again, %s. I kept your seat.", "Cosy mode on, %s.", "Fresh episodes, %s. Probably.",
++            "Something light, %s? Brain's off.", "Ready for a story, %s?", "Couch potato licence renewed, %s.",
++            "Let's make it a good one, %s.", "Skip intro, %s? Obviously.", "The good chair's free, %s.",
++            "Grab a blanket, %s.", "We have time, %s. Probably.", "Don't overthink it, %s.",
++            "Go on, %s. Treat yourself.", "Anything but the news, %s?", "Settle in, %s.",
++            "Hit play, %s. Life's short.", "Remote found, %s. That's a win.", "Who needs plans, %s?",
++            "Tea, snacks, show, %s. Perfect.", "Let's go somewhere new, %s. On screen.",
++            "Five more minutes, %s. Sure.", "Your watchlist is long, %s. Let's chip away.",
++            "Low effort, high reward, %s.", "Escape button pressed, %s.", "Main character energy, %s.",
++            "Quiet one, %s?", "Picked yet, %s? No rush.", "A movie that ends in 90 minutes, %s?",
++            "Let's waste some time well, %s.", "Today's forecast, %s: TV.", "Hey you, %s.",
++            "The show must go on, %s.", "Ah, %s. Right on time.", "Grab the good snacks, %s.",
++            "Stretch first, %s. Then binge.", "New day, same couch, %s.", "Something with explosions, %s?",
++            "Something with dogs, %s?", "No homework here, %s.", "This screen's all yours, %s.",
++            "Everything's loading, %s. Except stress.", "Let's find your next obsession, %s.",
++            "Still on that series, %s?", "Wise choice coming home, %s.", "All quiet on the sofa, %s.",
++            "Off duty, %s.", "Lean back, %s. Way back.",
 +    };
 +    private static final String[] WELCOME_MORNING = {
 +            "Morning, %s. Coffee first?", "Up early, %s?", "Fresh start, %s.", "Breakfast and a show, %s?",
-+            "Good morning, %s. Big plans?", "Early bird gets the remote, %s.",
++            "Good morning, %s. Big plans?", "Early bird gets the remote, %s.", "Rise and shine, %s. Mostly shine.",
++            "Morning news or morning cartoons, %s?", "Chai's ready, %s?", "Slow morning, %s? Love that.",
++            "Sunday energy, %s. Whatever the day.", "Wakey wakey, %s.", "Too early for drama, %s. Or is it?",
++            "Coffee's brewing, %s.", "Let's ease into the day, %s.", "Hello, sunshine. Hi, %s.",
++            "Morning motivation, %s: press play.", "Pyjamas still on, %s?", "A quick one before work, %s?",
++            "Morning, %s. Bed hair suits you.", "Good start, %s. Keep it gentle.", "Brekkie and a cartoon, %s?",
++            "The day's young, %s.", "First show of the day, %s?",
 +    };
 +    private static final String[] WELCOME_DAY = {
 +            "Afternoon, %s. Long day?", "Quick break, %s?", "Lunch and a show, %s?", "Good afternoon, %s.",
-+            "Halfway through the day, %s.", "Skipping work, %s? I saw nothing.",
++            "Halfway through the day, %s.", "Skipping work, %s? I saw nothing.", "Post-lunch slump, %s? Same.",
++            "Siesta or series, %s?", "Afternoon off, %s? Nice.", "A midday escape, %s.", "Working from the sofa, %s?",
++            "Tea time, %s.", "Five-minute break, %s. Honest.", "Nap or show, %s? Why not both.",
++            "Long meeting, %s? You're free now.", "Sunny side of the day, %s.",
++            "Hello from the middle of the day, %s.", "Afternoon, %s. Sneaky episode?", "Inbox can wait, %s.",
++            "Lunch break with a view, %s.", "Busy day, %s? Breathe.", "Mid-day reset, %s.",
++            "Out of office, %s. In front of TV.", "Afternoon calm, %s.",
 +    };
 +    private static final String[] WELCOME_EVENING = {
 +            "Evening, %s. Feet up?", "Long day, %s? Same.", "Good evening, %s.", "Work's done, %s. Probably.",
-+            "Dinner and a movie, %s?", "Prime time, %s. Your call.",
++            "Dinner and a movie, %s?", "Prime time, %s. Your call.", "Evening, %s. You made it.", "Shoes off, %s.",
++            "Unwind time, %s.", "Golden hour, %s. Screen hour too.", "Dinner's sorted, %s? Show's not.",
++            "Done for the day, %s.", "Pizza night, %s?", "The evening is yours, %s.", "Clocked out, %s. Tuned in.",
++            "Evening plans, %s? This is it.", "How was the day, %s?", "Take it easy, %s.", "Family movie night, %s?",
++            "A good evening starts here, %s.", "Comfy clothes on, %s?", "Evening, %s. Pick wisely.",
++            "Long day deserves a long movie, %s.", "Wind down, %s.",
 +    };
 +    private static final String[] WELCOME_NIGHT = {
 +            "Still up, %s?", "Just one more, %s. Sure.", "It's late, %s. I won't tell.", "Night owl mode, %s.",
-+            "Tomorrow can wait, %s.", "Sleep is overrated, %s. Right?",
++            "Tomorrow can wait, %s.", "Sleep is overrated, %s. Right?", "Midnight snack, %s?", "Can't sleep, %s?",
++            "Burning the midnight oil, %s?", "Shh, %s. Everyone's asleep.", "Late-night special, %s.",
++            "Last episode, %s. For real this time.", "The night is young, %s. Sort of.",
++            "Lights off, volume low, %s.", "Up past bedtime, %s?", "Insomnia club, %s. Welcome.", "Quiet hours, %s.",
++            "Night shift, %s?", "Something calm before bed, %s?", "Stars are out, %s. So are you.",
++            "Moonlight marathon, %s?", "Your secret's safe, %s.", "Sleep timer, %s? Just saying.",
++            "Goodnight soon, %s?",
 +    };
 +    private static final String[] WELCOME_RAIN = {
 +            "Raining out, %s. Good call staying in.", "Perfect weather for a movie, %s.", "Chai and rain, %s?",
++            "Pakoras and a show, %s?", "Hear that rain, %s? Volume up.", "Rainy day plans, %s: this.",
++            "Wet out there, %s. Dry in here.", "Umbrella can rest, %s.",
++            "Rain on the window, %s. Movie on the screen.", "Best weather for a binge, %s.",
++            "Puddles outside, %s. Popcorn inside.", "Cosy rain, %s. Cosy show.",
 +    };
-+    private static final String[] WELCOME_STORM = {"Stormy out there, %s. Stay in.", "Thunder outside, %s. Volume up."};
-+    private static final String[] WELCOME_FOG = {"Foggy out, %s. Nothing to see there.", "Can't see outside, %s. Watch this instead."};
++    private static final String[] WELCOME_STORM = {
++            "Stormy out there, %s. Stay in.", "Thunder outside, %s. Volume up.", "Wild weather, %s. Calm couch.",
++            "Lightning out there, %s. Drama in here.", "Batten down, %s. Press play.",
++            "Storm's loud, %s. Turn it up.", "Not going anywhere tonight, %s.", "Thunder and a thriller, %s?",
++    };
++    private static final String[] WELCOME_FOG = {
++            "Foggy out, %s. Nothing to see there.", "Can't see outside, %s. Watch this instead.",
++            "Misty out, %s. Crystal clear here.", "Fog's thick, %s. Plot's thicker.",
++            "Zero visibility, %s. Full HD in here.", "Hazy day, %s. Sharp picture.",
++            "Lost in the fog, %s? Found the remote.", "Mysterious weather, %s. Mystery show?",
++    };
 +    /** %2$d is the temperature. */
-+    private static final String[] WELCOME_HOT = {"%2$d° outside, %1$s. Stay in.", "It's roasting out, %1$s.", "AC on, %1$s?"};
-+    private static final String[] WELCOME_COLD = {"Only %2$d° out, %1$s. Blanket time.", "Chilly tonight, %1$s. Stay cosy.", "Blanket and a show, %1$s?"};
-+    private static final String[] WELCOME_CLEAR_DAY = {"Lovely day out, %s. Anyway.", "Sun's out, %s. So is the remote."};
-+    private static final String[] WELCOME_CLEAR_NIGHT = {"Clear skies tonight, %s.", "Nice night out, %s. Nicer in here."};
-+    private static final String[] WELCOME_CLOUDY = {"Grey skies, %s. Bright screen.", "Cloudy out, %s. Good TV weather."};
++    private static final String[] WELCOME_HOT = {
++            "%2$d° outside, %1$s. Stay in.", "It's roasting out, %1$s.", "AC on, %1$s?",
++            "%2$d° out there, %1$s. Nope.", "Too hot to move, %1$s. Perfect.", "Cold drink and a show, %1$s?",
++            "Melting out there, %1$s.", "Heatwave, %1$s. Chill zone here.", "Fan on, feet up, %1$s.",
++            "%2$d°, %1$s. Indoors it is.", "Sun's showing off, %1$s.", "Stay cool, %1$s. Literally.",
++    };
++    private static final String[] WELCOME_COLD = {
++            "Only %2$d° out, %1$s. Blanket time.", "Chilly out, %1$s. Stay cosy.", "Blanket and a show, %1$s?",
++            "%2$d° outside, %1$s. Hot chocolate?", "Brrr, %1$s.", "Socks on, %1$s.",
++            "Too cold for anything, %1$s. Except TV.", "Heater on, %1$s?", "Cold out, %1$s. Warm show?",
++            "Hoodie weather, %1$s.", "Chilly, %1$s. Soup and a series?", "Wrapped up, %1$s?",
++    };
++    private static final String[] WELCOME_CLEAR_DAY = {
++            "Lovely day out, %s. Anyway.", "Sun's out, %s. So is the remote.", "Blue skies, %s. Bluer screen.",
++            "Gorgeous out, %s. Still here though.", "Sunny, %s. Curtains closed?", "Nice day, %s. Nicer show.",
++            "Bright out there, %s.", "Sunshine and sitcoms, %s.",
++    };
++    private static final String[] WELCOME_CLEAR_NIGHT = {
++            "Clear skies tonight, %s.", "Nice night out, %s. Nicer in here.", "Starry night, %s.",
++            "Calm night out, %s.", "Clear night, %s. Clear schedule?", "Moon's out, %s.", "Quiet sky tonight, %s.",
++            "Lovely night, %s. Lovely show?",
++    };
++    private static final String[] WELCOME_CLOUDY = {
++            "Grey skies, %s. Bright screen.", "Cloudy out, %s. Good TV weather.", "Overcast, %s. Undercover.",
++            "Clouds rolling in, %s.", "Dull out there, %s. Not in here.", "Grey day, %s. Colourful show?",
++            "No sun today, %s. No problem.", "Cloudy, %s. Comfy.",
++    };
 +    private static final String WALL_FOLDER = "Pictures/TV_Wallpapers/";
 +
 +    private final Activity act;
@@ -856,6 +947,7 @@ index 00000000..d589720b
 +        } else if (!cfg.gtvAppColour) {
 +            if (cfg.textShadows) big.setShadowLayer(dp(14), 0, 0, 0xF0000000);
 +            else big.setShadowLayer(dp(5), 0, dp(1), 0x99000000);
++            if (cfg.softwareShadows) big.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
 +        }
 +        LinearLayout.LayoutParams bigLp = wrap();
 +        bigLp.topMargin = -dp(12);
@@ -866,6 +958,7 @@ index 00000000..d589720b
 +            clockBacking.setTextSize(TypedValue.COMPLEX_UNIT_SP, 124);
 +            if (cfg.textShadows) clockBacking.setShadowLayer(dp(18), 0, dp(2), 0xF2000000);
 +            else clockBacking.setShadowLayer(dp(4), 0, dp(1), 0x99000000);
++            if (cfg.softwareShadows) clockBacking.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
 +            clockBacking.setVisibility(View.INVISIBLE);
 +            clockBacking.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 +            FrameLayout stack = new FrameLayout(act);
@@ -917,7 +1010,7 @@ index 00000000..d589720b
 +                    v -> v.getTag() instanceof Integer || within(v, pillsBar) || within(v, iconBar));
 +        }
 +        menu = new HoverMenu(act, overlay, density, actions, inputsButton, wifiButton);
-+        overlay.getViewTreeObserver().addOnGlobalFocusChangeListener((old, now) -> {
++        overlay.getViewTreeObserver().addOnGlobalFocusChangeListener(focusWatch = (old, now) -> {
 +            fadeRows(now);
 +            tileGlow.moved(now);
 +            if (liquid != null) liquid.moved(now);
@@ -998,9 +1091,10 @@ index 00000000..d589720b
 +    private void fade(boolean lit, View... views) {
 +        for (View v : views) {
 +            float faded = v == pillsBar || v == iconBar ? TOP_FADED : ROW_FADED;
-+            if (!lit) v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
++            boolean software = v.getLayerType() == View.LAYER_TYPE_SOFTWARE;   // software_shadows: a GPU layer brings the box back
++            if (!lit && !software) v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 +            v.animate().alpha(lit ? 1f : faded).setDuration(180)
-+                    .withEndAction(lit ? () -> v.setLayerType(View.LAYER_TYPE_NONE, null) : null).start();
++                    .withEndAction(lit && !software ? () -> v.setLayerType(View.LAYER_TYPE_NONE, null) : null).start();
 +        }
 +    }
 +
@@ -1120,11 +1214,20 @@ index 00000000..d589720b
 +
 +    /** Nearly half the time the weather speaks if there is any, then the hour, then the everyday lines. With no name
 +     *  the lines read without one. Work mode's greeting_quirks uses the same lines. */
++    /** Lines shown lately, oldest first. shortcut: kept in memory only, so a restart of Home forgets them; persist if repeats show after reboots. */
++    private static final ArrayDeque<String> RECENT = new ArrayDeque<>();
++    static final int RECENT_SIZE = 12;
++
 +    static String welcomeLine(HomeWeather weather, String name, Random random) {
 +        String[] sky = weather == null ? null : weatherLines(weather);
 +        int roll = random.nextInt(100);
 +        String[] from = sky != null && roll < 45 ? sky : roll < 80 ? hourLines() : WELCOME;
-+        String line = from[random.nextInt(from.length)];
++        // Not one of the last few shown: small pools (weather) repeated within a day.
++        List<String> fresh = new ArrayList<>();
++        for (String l : from) if (!RECENT.contains(l)) fresh.add(l);
++        String line = fresh.isEmpty() ? from[random.nextInt(from.length)] : fresh.get(random.nextInt(fresh.size()));
++        RECENT.addLast(line);
++        while (RECENT.size() > RECENT_SIZE) RECENT.removeFirst();
 +        if (name.isEmpty()) line = line.replace(", %1$s", "").replace(", %s", "");
 +        return String.format(Locale.US, line, name, weather == null ? 0 : weather.temp);
 +    }
@@ -1154,6 +1257,7 @@ index 00000000..d589720b
 +        if (!cfg.gtvAppColour) {
 +            if (cfg.textShadows) t.setShadowLayer(dp(11), 0, 0, 0xF0000000);
 +            else t.setShadowLayer(dp(4), 0, dp(1), 0x99000000);
++            if (cfg.softwareShadows) t.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
 +        }
 +        return t;
 +    }
@@ -1331,6 +1435,13 @@ index 00000000..d589720b
 +    }
 +
 +    /** Lets go of the art and icons (onTrimMemory); onResume brings them back. */
++    /** Taken off in MainActivity.onDestroy: recreate() keeps the window, and a listener left on it held every earlier Home. */
++    private ViewTreeObserver.OnGlobalFocusChangeListener focusWatch;
++
++    void release() {
++        MainActivity.dropFocusListener(act, overlay, focusWatch);
++    }
++
 +    void clear() {
 +        art.clear();
 +        items = Collections.emptyList();
@@ -2142,7 +2253,7 @@ index 00000000..c46bb34e
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java b/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java
 new file mode 100644
-index 00000000..b38ae4ce
+index 00000000..f58eef9f
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java
 @@ -0,0 +1,282 @@
@@ -2341,7 +2452,7 @@ index 00000000..b38ae4ce
 +
 +    private void fillWifi() {
 +        String name = "Not connected", status = "No network";
-+        ConnectivityManager cm = act.getSystemService(ConnectivityManager.class);
++        ConnectivityManager cm = act.getApplicationContext().getSystemService(ConnectivityManager.class);   // an activity's would keep it (upstream #3804)
 +        NetworkCapabilities caps = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
 +        if (caps != null) {
 +            status = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "Connected" : "Connected, no internet";
@@ -2987,7 +3098,7 @@ index 00000000..a618359a
 +    }
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
-index a68495fe..ff3fb2e0 100644
+index a68495fe..af07d947 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
 @@ -57,6 +57,8 @@ import android.view.Gravity;
@@ -3221,7 +3332,7 @@ index a68495fe..ff3fb2e0 100644
          TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
          if (tim != null) tim.registerCallback(inputCallback, handler);
          if (cm != null) {
-@@ -911,6 +1014,138 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -911,6 +1014,149 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
          // Not after recreate(): the launch intent survives it and would open the settings again.
          if (savedInstanceState == null && !openLauncherSettingsIfAsked(getIntent())) openInputsIfAsked(getIntent());
@@ -3276,10 +3387,21 @@ index a68495fe..ff3fb2e0 100644
 +            });
 +        }
 +        if (hoverMenu == null && tileGlow == null) return;
-+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((old, now) -> {
++        root.getViewTreeObserver().addOnGlobalFocusChangeListener(workFocusListener = (old, now) -> {
 +            if (hoverMenu != null) hoverMenu.focusChanged(now);
 +            if (tileGlow != null && now != null && focusedTilePosition() < 0) tileGlow.hide();
 +        });
++    }
++
++    /** hover_menus/tile_glow focus watch; removed in onDestroy like glassFocusListener. */
++    private ViewTreeObserver.OnGlobalFocusChangeListener workFocusListener;
++
++    /** Removes a focus listener from the window's tree (where an attached view's listener lives) and the view's own. */
++    static void dropFocusListener(Activity act, View view, ViewTreeObserver.OnGlobalFocusChangeListener l) {
++        if (l == null) return;
++        for (ViewTreeObserver t : new ViewTreeObserver[] {act.getWindow().getDecorView().getViewTreeObserver(), view.getViewTreeObserver()}) {
++            if (t.isAlive()) t.removeOnGlobalFocusChangeListener(l);
++        }
 +    }
 +
 +    private int headerTint = Color.WHITE;
@@ -3360,7 +3482,7 @@ index a68495fe..ff3fb2e0 100644
      }
  
      /**
-@@ -981,6 +1216,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -981,6 +1227,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          if (openLauncherSettingsIfAsked(intent)) return;
          if (openInputsIfAsked(intent)) return;
          if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
@@ -3368,7 +3490,7 @@ index a68495fe..ff3fb2e0 100644
          if (gameDay != null && !stopped) gameDay.read();
          grid.scrollToPosition(0);
          lastFocused = 0;
-@@ -1024,7 +1260,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1024,7 +1271,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              recreate();
              return;
          }
@@ -3377,7 +3499,7 @@ index a68495fe..ff3fb2e0 100644
          promptsPaused = false;
          if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
          switch (tileRefresh.onResume(packagesChangedSinceRebuild())) {
-@@ -1041,6 +1277,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1041,6 +1288,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                  break;
          }
          if (openLiveTvAfterBoot()) return;
@@ -3385,7 +3507,7 @@ index a68495fe..ff3fb2e0 100644
          updateGreeting();
          updatePanel();
          // The network and Inputs pills keep their state while Home is in the background, and callbacks update them
-@@ -1056,6 +1293,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1056,6 +1304,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
          if (showStats) startStats();
          if (gameDay != null) gameDay.start();
@@ -3397,7 +3519,7 @@ index a68495fe..ff3fb2e0 100644
          sky.update();
          wallpaperPlayer.start();
          handler.postDelayed(minuteTick, MINUTE_MS);
-@@ -1186,6 +1428,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1186,6 +1439,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
                  () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
          adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
@@ -3405,7 +3527,7 @@ index a68495fe..ff3fb2e0 100644
          lastFocusedKey = returnKey;
          lastFocused = returnSlot;
          packageSequence = currentPackageSequence(packageSequence);
-@@ -1219,13 +1462,69 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1219,13 +1473,69 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      private void restartIdleClock() {
          root.removeCallbacks(showIdleClock);
          if (resumed && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
@@ -3475,7 +3597,7 @@ index a68495fe..ff3fb2e0 100644
          endReorder();   // Home or another app while reordering keeps the order so far
          wallpaperPlayer.stop();
          stopAmbientAnimation();
-@@ -1272,6 +1571,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1272,6 +1582,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          // they hold) would stay attached until Home comes back. setAdapter(null) recycles them now.
          grid.setAdapter(null);
          grid.getRecycledViewPool().clear();
@@ -3485,7 +3607,7 @@ index a68495fe..ff3fb2e0 100644
          heroArtCache.clear();
          heroArtKey = null;
          wallpaperPlayer.releaseForMemoryPressure();
-@@ -1288,13 +1590,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1288,13 +1601,26 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
      }
  
@@ -3501,6 +3623,8 @@ index a68495fe..ff3fb2e0 100644
          super.onDestroy();
 +        ViewTreeObserver tree = getWindow().getDecorView().getViewTreeObserver();
 +        if (tree.isAlive()) tree.removeOnGlobalFocusChangeListener(glassFocusListener);
++        dropFocusListener(this, root, workFocusListener);
++        if (gtvHome != null) gtvHome.release();
 +        RemoteKeys.release(this);
          if (gameDay != null) gameDay.shutdown();
 +        if (gtvHome != null) gtvHome.shutdown();
@@ -3511,7 +3635,7 @@ index a68495fe..ff3fb2e0 100644
          TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
          if (tim != null) tim.unregisterCallback(inputCallback);
          if (cm != null) {
-@@ -1313,8 +1626,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1313,8 +1639,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          for (int code : settingsKeycodes) {
              if (event.getKeyCode() != code) continue;
              if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
@@ -3525,7 +3649,7 @@ index a68495fe..ff3fb2e0 100644
              }
              return true;
          }
-@@ -1335,8 +1651,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1335,8 +1664,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
       */
      @Override
      public boolean dispatchKeyEvent(KeyEvent event) {
@@ -3537,7 +3661,7 @@ index a68495fe..ff3fb2e0 100644
          if (handleSettingsKey(event)) return true;
          if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
                  && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
-@@ -1398,6 +1716,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1398,6 +1729,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
      private int focusedTilePosition() {
          View f = getCurrentFocus();
@@ -3545,7 +3669,7 @@ index a68495fe..ff3fb2e0 100644
          if (f == null || f.getId() != R.id.card || !(f.getParent() instanceof View)) return -1;
          return grid.getChildAdapterPosition((View) f.getParent());
      }
-@@ -1665,6 +1984,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1665,6 +1997,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      @Override
      public void onBackPressed() {
          // Home screen: Back goes nowhere.
@@ -3554,7 +3678,7 @@ index a68495fe..ff3fb2e0 100644
      }
  
      // ---- glass highlight -------------------------------------------------------------------------
-@@ -1702,6 +2023,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1702,6 +2036,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
  
      @Override
      public void onTileFocused(int position, View card) {
@@ -3562,7 +3686,7 @@ index a68495fe..ff3fb2e0 100644
          lastFocused = position;
          lastFocusedKey = adapter.keyAt(position);
          // Focus restored before the first layout (cold start): the tile has no size yet, and the glass
-@@ -1732,6 +2054,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1732,6 +2067,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              glass.setRadius(AppAdapter.cornerRadius(card.getWidth(), density) * scale);
          }
          glassCardW = card.getWidth();
@@ -3570,7 +3694,7 @@ index a68495fe..ff3fb2e0 100644
          glassTargetX = x;
          glassTargetY = y;
          // Cinematic shelf: the highlight glows in the dock app's colour, plain white in the grid (and on the dock with
-@@ -1785,7 +2108,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1785,7 +2121,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
  
      /** Refits the glass to the focused holder once the grid layout and tile dimensions settle. */
      private void refitGlass() {
@@ -3579,7 +3703,7 @@ index a68495fe..ff3fb2e0 100644
          int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
          RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
          View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
-@@ -1794,17 +2117,93 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1794,17 +2130,93 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          float scale = adapter.focusScale();
          int w = (int) (card.getWidth() * scale + 2 * pad);
          int h = (int) (card.getHeight() * scale + 2 * pad);
@@ -3675,7 +3799,7 @@ index a68495fe..ff3fb2e0 100644
          boolean changed = !label.contentEquals(heroName.getText());
          if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
  
-@@ -1819,7 +2218,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1819,7 +2231,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              hero.setAlpha(1f);
              if (ambientGlow) {
                  setAmbient(color);
@@ -3684,7 +3808,7 @@ index a68495fe..ff3fb2e0 100644
              }
              heroShown = true;
              return;
-@@ -1835,7 +2234,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1835,7 +2247,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              hero.animate().alpha(1f).setDuration(260).start();
              if (ambientGlow) {
                  setAmbient(color);
@@ -3693,7 +3817,7 @@ index a68495fe..ff3fb2e0 100644
              }
              heroShown = true;
          } else if (changed) {
-@@ -1851,7 +2250,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1851,7 +2263,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              } else if (ambientGlow && color != ambientColor) {
                  ambient.animate().alpha(0.35f).setDuration(200).withEndAction(() -> {
                      setAmbient(color);
@@ -3702,7 +3826,7 @@ index a68495fe..ff3fb2e0 100644
                  }).start();
              }
          } else {
-@@ -1859,12 +2258,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1859,12 +2271,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
              // onPause cancels the fade-ins, and a second Home during one lands on the same tile, which starts none:
              // finish them, or the shelf and the glow stay dim until focus moves to another app.
              if (hero.getAlpha() < 1f) hero.animate().alpha(1f).setDuration(260).start();
@@ -3745,7 +3869,7 @@ index a68495fe..ff3fb2e0 100644
      /** The shelf's text for this dock app: its name and, on the cinematic shelf, "Last opened" and the dots. */
      private void fillHero(int position, String label) {
          heroName.setText(label);
-@@ -1922,18 +2349,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1922,18 +2362,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      private void showHeroArt(int position) {
          String key = adapter.keyAt(position);
          if (key == null) return;
@@ -3773,7 +3897,7 @@ index a68495fe..ff3fb2e0 100644
          if (!animations || reducedMotion || heroArt.getAlpha() == 0f) {
              heroArt.setImageBitmap(next);
              fadeHeroArt(600);
-@@ -1952,7 +2382,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -1952,7 +2395,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
  
      /** "Last opened yesterday, 9:40 PM", the time in white; nothing (but the same height) when it was never seen. */
      private void updateHeroMeta(int position) {
@@ -3782,7 +3906,7 @@ index a68495fe..ff3fb2e0 100644
          if (when <= 0) {
              heroMeta.setVisibility(View.INVISIBLE);
              return;
-@@ -2056,10 +2486,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2056,10 +2499,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          stopAmbientAnimation();
          ambient.animate().cancel();
          if (color == ambientColor) {
@@ -3795,7 +3919,7 @@ index a68495fe..ff3fb2e0 100644
          ambientAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), ambientColor, color);
          ambientAnimator.setDuration(360);
          ambientAnimator.addUpdateListener(animation -> setAmbient((int) animation.getAnimatedValue()));
-@@ -2089,17 +2519,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2089,17 +2532,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          if (!ambientGlow) return;
          if (!animations || reducedMotion) {
              setAmbient(color);
@@ -3816,7 +3940,7 @@ index a68495fe..ff3fb2e0 100644
          }).start();
      }
  
-@@ -2468,6 +2898,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2468,6 +2911,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      }
  
      private void focusLibrary() {
@@ -3824,7 +3948,7 @@ index a68495fe..ff3fb2e0 100644
          cancelPendingFocusScroll();
          int position = adapter.appCount();
          if (!adapter.isLibraryAt(position)) return;
-@@ -2514,8 +2945,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2514,8 +2958,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      }
  
      private void focusTile(int position) {
@@ -3842,7 +3966,7 @@ index a68495fe..ff3fb2e0 100644
          if (adapter.appCount() == 0) {
              if (adapter.isLibraryAt(0)) focusLibrary();
              else firstTopButton().requestFocus();
-@@ -2571,6 +3011,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2571,6 +3024,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
      }
  
@@ -3857,7 +3981,7 @@ index a68495fe..ff3fb2e0 100644
      private void updateGreeting() {
          int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
          int res;
-@@ -2611,6 +3059,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2611,6 +3072,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          if (!festiveGreeting.isEmpty()) {
              greeting.setText(festiveGreeting);
              greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
@@ -3867,7 +3991,7 @@ index a68495fe..ff3fb2e0 100644
          } else {
              greeting.setText(greetingName.isEmpty() ? getString(res)
                      : getString(R.string.greeting_with_name, getString(res), greetingName));
-@@ -2782,7 +3233,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2782,7 +3246,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          int flame = 0;
          boolean steady = false;
          try {
@@ -3876,7 +4000,7 @@ index a68495fe..ff3fb2e0 100644
              boolean wifi = false, ethernet = false;
              // All networks, not just the active one: with a VPN up the active network is the VPN itself.
              for (Network net : cm != null ? cm.getAllNetworks() : new Network[0]) {
-@@ -2852,7 +3303,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -2852,7 +3316,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          }
          if (wifiIconOnly) {
              btnWifi.setContentDescription(btnWifi.getText());
@@ -3887,7 +4011,7 @@ index a68495fe..ff3fb2e0 100644
          }
          if (festive && lamp != null) {
              if (online && flame == 0) flame = 3;   // online some other way (cellular, USB tethering)
-@@ -3221,7 +3674,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+@@ -3221,7 +3687,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
          // Read the switch, not the pill: show_inputs_pill=false hides the pill too, and there the list
          // keeps its usual place.
          boolean underGear = topMenu;
@@ -15878,6 +16002,49 @@ index 00000000..3856284a
 +    public void aShortNameOrNoNameStaysOnOneLine() {
 +        assertEquals("Good evening, Alex.", GtvHome.nameOnSecondLine("Good evening, Alex.", "Alex"));
 +        assertEquals("Tomorrow can wait.", GtvHome.nameOnSecondLine("Tomorrow can wait.", ""));
++    }
++}
+diff --git a/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java b/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java
+new file mode 100644
+index 00000000..5d0334b1
+--- /dev/null
++++ b/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java
+@@ -0,0 +1,37 @@
++package com.gathin.tvhome;
++
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import java.util.ArrayDeque;
++import java.util.HashSet;
++import java.util.Random;
++import java.util.Set;
++import org.junit.Test;
++
++public class GreetingNoRepeatTest {
++
++    @Test
++    public void aLineDoesNotComeBackWithinTheLastFew() {
++        Random random = new Random(7);
++        ArrayDeque<String> last = new ArrayDeque<>();
++        Set<String> seen = new HashSet<>();
++        for (int i = 0; i < 500; i++) {
++            String line = GtvHome.welcomeLine(null, "Alex", random);
++            assertFalse("repeated within " + GtvHome.RECENT_SIZE + ": " + line, last.contains(line));
++            last.addLast(line);
++            if (last.size() > GtvHome.RECENT_SIZE) last.removeFirst();
++            seen.add(line);
++        }
++        assertTrue("only " + seen.size() + " different lines in 500", seen.size() > 80);
++    }
++
++    @Test
++    public void everyLineReadsWithoutAName() {
++        Random random = new Random(3);
++        for (int i = 0; i < 300; i++) {
++            String line = GtvHome.welcomeLine(null, "", random);
++            assertFalse(line, line.contains("%") || line.contains(" ,") || line.contains(",.") || line.startsWith(","));
++        }
 +    }
 +}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/UpdateNoticeTest.java b/launcher/app/src/test/java/com/gathin/tvhome/UpdateNoticeTest.java

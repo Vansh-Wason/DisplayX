@@ -65,7 +65,7 @@ if [ ! -f "$APK" ]; then
 fi
 
 # 4. Four optional choices. Each says what it does and what it costs; Enter keeps it off.
-if [ -z "$WALLPAPERS" ] && [ "$(choose 'Wallpapers' 'DisplayX set: 4 photos, nothing to set up' 'My own photos: pick a folder on this computer')" = 2 ]; then
+if [ -z "$WALLPAPERS" ] && [ "$(choose 'Wallpapers' 'DisplayX set: 5 pictures, nothing to set up' 'My own photos: pick a folder on this computer')" = 2 ]; then
     WALLPAPERS="$(ask 'Folder of photos')"
 fi
 if [ -z "$NAME" ] && [ "$(choose 'Name in the greeting' 'No name: "Good evening."' 'Add a name: "Good evening, Sam."  (stays on the TV only)')" = 2 ]; then
