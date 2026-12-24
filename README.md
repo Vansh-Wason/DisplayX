@@ -92,10 +92,11 @@ each showing what it costs. Press Enter four times and nothing extra goes online
 <details><summary><b>Permissions, build from source, settings</b></summary>
 
 **Permissions**
-- `READ_MEDIA_IMAGES`: your wallpapers.
+- `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE` on Android 8 to 12: your wallpapers.
 - `READ_TV_LISTINGS`: Continue watching.
 - `INTERNET`: posters from your streaming apps, and the opt-in weather from open-meteo.com.
 - Accessibility (`HomeKeyService`): sends the Home button here on TVs whose Home button skips the chosen Home.
+- Unchanged from cleanyourtv's launcher: `ACCESS_NETWORK_STATE` and `ACCESS_WIFI_STATE` (the network button), `ACCESS_FINE_LOCATION` (the Wi-Fi name) and `WRITE_SECURE_SETTINGS`. The last two only work if granted over ADB, and the installer grants neither.
 
 **Build from source**
 1. Apply `source/displayx.patch` to [cleanyourtv](https://github.com/Gathin23/cleanyourtv) at `718f98c9`.
