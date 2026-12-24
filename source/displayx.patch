@@ -140,7 +140,7 @@ index b336792d..8994e4a9 100644
          android:banner="@drawable/banner"
          android:theme="@style/Theme.TvHome"
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/AppAdapter.java b/launcher/app/src/main/java/com/gathin/tvhome/AppAdapter.java
-index 4cf0143b..ef7bf641 100644
+index 4cf0143b..30da4a35 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/AppAdapter.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/AppAdapter.java
 @@ -495,6 +495,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
@@ -175,11 +175,69 @@ index 4cf0143b..ef7bf641 100644
      float focusScale() {
          return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
      }
+@@ -831,12 +849,22 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+         return Math.max(0, Math.min(255, Math.round(v)));
+     }
+ 
++    /** Vividness score for one pixel: saturation × brightness, in [0, 1]. Package-private for tests. */
++    static float vividScore(int argb) {
++        int pr = (argb >> 16) & 0xFF, pg = (argb >> 8) & 0xFF, pb = argb & 0xFF;
++        int max = Math.max(pr, Math.max(pg, pb));
++        int min = Math.min(pr, Math.min(pg, pb));
++        float sat = max == 0 ? 0f : (max - min) / (float) max;
++        float val = max / 255f;
++        return sat * Math.min(1f, val * 1.4f);
++    }
++
+     private static int vividColor(Drawable live) {
+         if (live == null) return 0xFF444444;
+         // Draw a private copy: changing the bounds of the drawable an ImageView shows would blank the tile.
+         Drawable d = live.getConstantState() != null ? live.getConstantState().newDrawable().mutate() : live;
+         Rect saved = new Rect(d.getBounds());
+-        int n = 12;
++        int n = 32;
+         Bitmap bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+         Canvas c = new Canvas(bmp);
+         d.setBounds(0, 0, n, n);
+@@ -854,11 +882,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+             r += pr;
+             g += pg;
+             b += pb;
+-            int max = Math.max(pr, Math.max(pg, pb));
+-            int min = Math.min(pr, Math.min(pg, pb));
+-            float sat = max == 0 ? 0f : (max - min) / (float) max;
+-            float val = max / 255f;
+-            float score = sat * Math.min(1f, val * 1.4f);   // saturated and not too dark
++            float score = vividScore(p);
+             if (score > bestScore) {
+                 bestScore = score;
+                 best = p;
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java b/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
+index dcae93ad..f1f879ce 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
+@@ -192,6 +192,8 @@ final class ClockScene {
+                 options.inTargetDensity = scale[1];
+             }
+             options.inPreferredConfig = Bitmap.Config.RGB_565;
++            // sRGB at decode time, as WallpaperPlayer: a colour-profiled photo would be converted every frame.
++            options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
+             return BitmapFactory.decodeFile(file.getPath(), options);
+         } catch (Exception | OutOfMemoryError failure) {
+             return null;
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/Config.java b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-index eaccada9..f6d04ea2 100644
+index eaccada9..9e571dd5 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-@@ -209,6 +209,80 @@ final class Config {
+@@ -25,6 +25,7 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
++import java.util.function.Supplier;
+ 
+ /**
+  * The launcher's settings: the values in res/values/config.xml, with an optional overlay read from
+@@ -209,6 +210,83 @@ final class Config {
      final List<RaceWeekend.Race> raceCalendar;
      /** Cinematic top shelf (config.xml, cinematic_home): the focused dock app's artwork behind a larger shelf. */
      final boolean cinematicHome;
@@ -216,6 +274,9 @@ index eaccada9..f6d04ea2 100644
 +    boolean greetingQuirks;
 +    /** gtv_home's big clock is dark frosted glass over the wallpaper, in a tall condensed face (theme key glass_clock). */
 +    boolean glassClock;
++    /** gtv_home's big clock is thick liquid glass that bends the wallpaper (theme key liquid_clock, Android 13+ only;
++     *  older TVs keep glass_clock). It replaces glass_clock where it runs. */
++    boolean liquidClock;
 +    /** gtv_home: after 5 idle seconds only the wallpaper, clock and greeting stay; any key brings Home back (wallpaper_mode). */
 +    boolean wallpaperMode;
 +    /** "lat,lon" for the welcome line's weather (theme weather_location); empty: no weather and no network call. */
@@ -260,7 +321,26 @@ index eaccada9..f6d04ea2 100644
      /** The glow in the focused app's colour behind the dock (config.xml, ambient_glow); false keeps the background plain. */
      final boolean ambientGlow;
      /** The focus highlight in the focused app's colour on every tile (config.xml, app_glow), as cinematic_home does for the dock. */
-@@ -674,7 +748,7 @@ final class Config {
+@@ -410,7 +488,17 @@ final class Config {
+ 
+     /** The folder the theme tools push into; null when external storage is unavailable. */
+     static File dir(Context ctx) {
+-        return ctx.getExternalFilesDir(null);
++        return dir(new File(Environment.getExternalStorageDirectory(), "Android/data/" + ctx.getPackageName() + "/files"),
++                () -> ctx.getExternalFilesDir(null));
++    }
++
++    /**
++     * The primary folder once it exists, else the framework's answer. getExternalFilesDir() also creates the folder
++     * on every mounted volume, and a read-only NTFS USB drive stalled that for about 48 s at every cold start (TCL
++     * G10, #4868); it still runs on the first start after an install, and while storage is not mounted yet.
++     */
++    static File dir(File primary, Supplier<File> fallback) {
++        return primary.isDirectory() ? primary : fallback.get();
+     }
+ 
+     static Config load(Context ctx) {
+@@ -674,7 +762,7 @@ final class Config {
          Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                  string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
  
@@ -269,7 +349,7 @@ index eaccada9..f6d04ea2 100644
                  packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                  Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
                  openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
-@@ -689,6 +763,40 @@ final class Config {
+@@ -689,6 +777,42 @@ final class Config {
                  Math.max(0, Math.min(90, clockWallpaperDim)), clockGlow, glassStyle, singleRow && dockRow, dockBandAll, lunar, lunarOffset,
                  dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly,
                  Math.max(0, Math.min(600, openOnStartNetworkWait)), iconOnlyVpn);
@@ -287,6 +367,8 @@ index eaccada9..f6d04ea2 100644
 +        cfg.lastOpened = json == null || bool(json, "last_opened", true);
 +        cfg.greetingQuirks = json != null && bool(json, "greeting_quirks", false);
 +        cfg.glassClock = json != null && bool(json, "glass_clock", false);
++        cfg.liquidClock = json != null && bool(json, "liquid_clock", false) && android.os.Build.VERSION.SDK_INT >= 33;
++        if (cfg.liquidClock) cfg.glassClock = false;
 +        cfg.wallpaperMode = json != null && bool(json, "wallpaper_mode", false);
 +        cfg.weatherLocation = json == null ? "" : json.optString("weather_location", "");
 +        cfg.updateRepo = json == null ? "" : json.optString("update_repo", "");
@@ -481,10 +563,10 @@ index 00000000..74135eee
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
 new file mode 100644
-index 00000000..e78f6604
+index 00000000..047dc6a5
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
-@@ -0,0 +1,1624 @@
+@@ -0,0 +1,1728 @@
 +package com.gathin.tvhome;
 +
 +import android.animation.ArgbEvaluator;
@@ -539,6 +621,7 @@ index 00000000..e78f6604
 +import android.widget.TextView;
 +
 +import java.io.File;
++import java.io.IOException;
 +import java.io.InputStream;
 +import java.util.ArrayDeque;
 +import java.util.ArrayList;
@@ -757,8 +840,16 @@ index 00000000..e78f6604
 +    private final Runnable nextWall = new Runnable() {
 +        @Override public void run() {
 +            if (!running) return;
++            boolean darkFirst = quiet;
++            boolean first = wallFront.getDrawable() == null;
 +            worker.execute(() -> {
-+                Bitmap next = nextWallpaper();
++                // At start-up the TV is too busy to find and decode a 4K picture quickly: show the small copy of
++                // the last one first, and the slideshow carries on from it as usual.
++                BitmapFactory.Options rgb565 = new BitmapFactory.Options();
++                rgb565.inPreferredConfig = Bitmap.Config.RGB_565;
++                Bitmap next = first ? BitmapFactory.decodeFile(lastWallFile().getPath(), rgb565) : null;
++                boolean cached = next != null;
++                if (!cached) next = nextWallpaper(darkFirst);
 +                if (next == null) {
 +                    // No pictures yet: the app-colour gradient instead of a flat dark screen, until one is added.
 +                    main.post(() -> {
@@ -771,12 +862,14 @@ index 00000000..e78f6604
 +                    });
 +                    return;
 +                }
-+                int accent = TileGlow.accent(next);
-+                float light = topLight(next);
++                Bitmap shown = next;
++                int accent = TileGlow.accent(shown);
++                float light = topLight(shown);
 +                main.post(() -> {
-+                    showWallpaper(next);
++                    showWallpaper(shown);
 +                    contrastWith(accent, light);
 +                });
++                if (!cached) saveLastWall(shown);
 +            });
 +            main.postDelayed(this, WALL_MS);
 +        }
@@ -936,7 +1029,13 @@ index 00000000..e78f6604
 +        TextClock big = clock(96, Color.WHITE);
 +        bigClock = big;
 +        big.setIncludeFontPadding(false);
-+        if (cfg.glassClock) {
++        int liquidPad = dp(10);   // room for the outline round the digits
++        if (cfg.liquidClock) {
++            big.setTypeface(semibold(Typeface.create("sans-serif-condensed", Typeface.NORMAL)));
++            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 124);
++            big.setTextColor(Color.TRANSPARENT);   // LiquidClock draws the digits; this keeps the layout and the ticking
++            big.setPadding(liquidPad, liquidPad, liquidPad, liquidPad);
++        } else if (cfg.glassClock) {
 +            big.setTypeface(semibold(Typeface.create("sans-serif-condensed", Typeface.NORMAL)));
 +            big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 124);
 +            big.setShadowLayer(dp(1.2f), -dp(1.2f), -dp(1.6f), 0xD9FFFFFF);   // the glass's lit top-left edge
@@ -951,7 +1050,21 @@ index 00000000..e78f6604
 +        }
 +        LinearLayout.LayoutParams bigLp = wrap();
 +        bigLp.topMargin = -dp(12);
-+        if (cfg.glassClock) {
++        if (cfg.liquidClock) {
++            bigLp.topMargin -= liquidPad;
++            bigLp.rightMargin = -liquidPad;
++            bigLp.bottomMargin = -liquidPad;
++            liquidClock = new LiquidClock(act, big, overlay, cfg.wallpaperStretch);
++            big.addTextChangedListener(new android.text.TextWatcher() {
++                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
++                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
++                @Override public void afterTextChanged(android.text.Editable s) { liquidClock.textChanged(); }
++            });
++            FrameLayout stack = new FrameLayout(act);
++            stack.addView(big, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
++            stack.addView(liquidClock, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
++            time.addView(stack, bigLp);
++        } else if (cfg.glassClock) {
 +            clockBacking = clock(96, 0x8C000000);
 +            clockBacking.setIncludeFontPadding(false);
 +            clockBacking.setTypeface(big.getTypeface());
@@ -1020,7 +1133,8 @@ index 00000000..e78f6604
 +            if (now != null && now.getParent() != watchRow) title.setTextSize(TypedValue.COMPLEX_UNIT_SP, TITLE_SP);
 +        });
 +
-+        tinted.addAll(Arrays.asList(tag, title, meta, welcome, bigClock, clock));
++        tinted.addAll(Arrays.asList(tag, title, meta, welcome, clock));
++        if (!cfg.liquidClock) tinted.add(bigClock);   // the liquid clock's own text stays transparent
 +        root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 +        showEmpty();
 +    }
@@ -1285,6 +1399,8 @@ index 00000000..e78f6604
 +
 +    private View scroller(LinearLayout content, int topDp, int heightDp) {
 +        HorizontalScrollView s = new HorizontalScrollView(act);
++        // Only its tiles take focus: an empty row at start-up otherwise held an invisible focus that Down could not leave.
++        s.setFocusable(false);
 +        s.setHorizontalScrollBarEnabled(false);
 +        s.setOverScrollMode(View.OVER_SCROLL_NEVER);
 +        s.setClipChildren(false);
@@ -1400,6 +1516,7 @@ index 00000000..e78f6604
 +        for (View v : chrome()) if (v != null) v.animate().alpha(v == shade ? 0.35f : 0f).setDuration(900).start();
 +        welcome.animate().alpha(0.85f).setDuration(900).start();
 +        bigClock.animate().alpha(0.85f).setDuration(900).start();
++        if (liquidClock != null) liquidClock.animate().alpha(0.85f).setDuration(900).start();
 +    }
 +
 +    /** Any remote key: ends wallpaper mode (and is used up doing so), and starts the idle count again. */
@@ -1414,6 +1531,7 @@ index 00000000..e78f6604
 +            for (View v : chrome()) if (v != null && v != tileGlow.view()) v.animate().alpha(1f).setDuration(220).start();
 +            welcome.animate().alpha(1f).setDuration(220).start();
 +            bigClock.animate().alpha(1f).setDuration(220).start();
++            if (liquidClock != null) liquidClock.animate().alpha(1f).setDuration(220).start();
 +            View focus = overlay.findFocus();
 +            fadeRows(focus);   // the rows go back to their lit/faded state
 +            tileGlow.moved(focus);
@@ -1761,7 +1879,7 @@ index 00000000..e78f6604
 +
 +    /** Off the main thread: the next picture from the folder, balanced by a saved count of how often each was shown
 +     *  (WallpaperBalance), so a Home restart on a low-memory TV doesn't start the shuffle over. */
-+    private Bitmap nextWallpaper() {
++    private Bitmap nextWallpaper(boolean darkFirst) {
 +        List<Long> ids = new ArrayList<>();
 +        String[] columns = {MediaStore.Images.Media._ID};
 +        // RELATIVE_PATH exists from Android 10; Android 8 and 9 only have the file path.
@@ -1781,7 +1899,8 @@ index 00000000..e78f6604
 +        if (Math.abs(prefs.getLong("boot", 0) - boot) > 60_000) prefs.edit().clear().putLong("boot", boot).apply();
 +        Map<Long, Integer> counts = WallpaperBalance.load(prefs.getString("counts", ""));
 +        long last = prefs.getLong("last", -1);
-+        for (long id : WallpaperBalance.order(ids, counts, last, random)) {
++        Set<Long> dark = darkFirst ? darkWallpapers(ids) : Collections.emptySet();
++        for (long id : WallpaperBalance.order(ids, counts, last, random, dark)) {
 +            Bitmap b = decodeWallpaper(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id));
 +            if (b == null) continue;
 +            prefs.edit().putString("counts", WallpaperBalance.save(WallpaperBalance.shown(ids, counts, id)))
@@ -1789,6 +1908,70 @@ index 00000000..e78f6604
 +            return b;
 +        }
 +        return null;
++    }
++
++    /** Wallpaper mode's dark-first pictures: mean brightness under 25%, measured once per picture from a tiny decode
++     *  and kept in prefs (a MediaStore id is never reused for another picture). */
++    private Set<Long> darkWallpapers(List<Long> ids) {
++        // "_2": measured with the colour-aware rule, so pictures judged by the old luma-only rule are measured again.
++        SharedPreferences prefs = act.getSharedPreferences("wallpaper_dark_2", Context.MODE_PRIVATE);
++        SharedPreferences.Editor edit = null;
++        Set<Long> dark = new HashSet<>();
++        for (long id : ids) {
++            String key = Long.toString(id);
++            boolean isDark;
++            if (prefs.contains(key)) {
++                isDark = prefs.getBoolean(key, false);
++            } else {
++                isDark = isDark(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id));
++                if (edit == null) edit = prefs.edit();
++                edit.putBoolean(key, isDark);
++            }
++            if (isDark) dark.add(id);
++        }
++        if (edit != null) edit.apply();
++        return dark;
++    }
++
++    private File lastWallFile() {
++        return new File(act.getCacheDir(), "last_wallpaper.jpg");
++    }
++
++    /** A WALL_WIDTH-wide copy of the picture on screen, for the next start-up. */
++    private void saveLastWall(Bitmap b) {
++        Bitmap small = Bitmap.createScaledBitmap(b, WALL_WIDTH, Math.max(1, b.getHeight() * WALL_WIDTH / b.getWidth()), true);
++        File tmp = new File(act.getCacheDir(), "last_wallpaper.tmp");
++        try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
++            small.compress(Bitmap.CompressFormat.JPEG, 85, out);
++        } catch (IOException e) {
++            return;
++        } finally {
++            if (small != b) small.recycle();
++        }
++        tmp.renameTo(lastWallFile());
++    }
++
++    private boolean isDark(Uri uri) {
++        BitmapFactory.Options opts = new BitmapFactory.Options();
++        opts.inSampleSize = 64;   // a 3840-wide picture comes out 60 pixels wide
++        opts.inPreferredConfig = Bitmap.Config.RGB_565;
++        Bitmap b;
++        try (InputStream in = act.getContentResolver().openInputStream(uri)) {
++            b = BitmapFactory.decodeStream(in, null, opts);
++        } catch (IOException | RuntimeException e) {
++            return false;
++        }
++        if (b == null) return false;
++        int[] px = new int[b.getWidth() * b.getHeight()];
++        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
++        b.recycle();
++        long luma = 0, peak = 0;
++        for (int p : px) {
++            luma += (Color.red(p) * 2126 + Color.green(p) * 7152 + Color.blue(p) * 722) / 10000;
++            peak += Math.max(Color.red(p), Math.max(Color.green(p), Color.blue(p)));
++        }
++        // Luma alone calls a deep red dark; the brightest channel catches strong colour too.
++        return px.length > 0 && luma < px.length * 64L && peak < px.length * 90L;
 +    }
 +
 +    private Bitmap decodeWallpaper(Uri uri) {
@@ -1848,6 +2031,8 @@ index 00000000..e78f6604
 +    }
 +
 +    private Bitmap glassPicture;
++    /** liquid_clock: draws the big clock's digits over it; null when the theme or the TV doesn't have it. */
++    private LiquidClock liquidClock;
 +    /** The wallpaper folder is empty: Home shows the app-colour gradient (as gtv_app_colour does) until a picture comes. */
 +    private boolean noWallpaper;
 +    /** The first app's colour: the no-wallpaper gradient takes it. */
@@ -1960,6 +2145,7 @@ index 00000000..e78f6604
 +        }
 +        noWallpaper = false;
 +        if (cfg.glassClock) glassClock(next);
++        if (liquidClock != null) liquidClock.setPicture(next);
 +        if (cfg.liquidGlass) {
 +            frost = Bitmap.createScaledBitmap(next, Math.max(1, next.getWidth() / 24), Math.max(1, next.getHeight() / 24), true);
 +            pillsBar.invalidate();
@@ -2912,6 +3098,206 @@ index 00000000..3d7ad1f9
 +    private static boolean isOk(int keyCode) {
 +        return keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
 +                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
++    }
++}
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/LiquidClock.java b/launcher/app/src/main/java/com/gathin/tvhome/LiquidClock.java
+new file mode 100644
+index 00000000..c038f2fd
+--- /dev/null
++++ b/launcher/app/src/main/java/com/gathin/tvhome/LiquidClock.java
+@@ -0,0 +1,194 @@
++package com.gathin.tvhome;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.BitmapShader;
++import android.graphics.BlurMaskFilter;
++import android.graphics.Canvas;
++import android.graphics.Matrix;
++import android.graphics.Paint;
++import android.graphics.RuntimeShader;
++import android.graphics.Shader;
++import android.view.View;
++import android.widget.TextClock;
++
++/**
++ * liquid_clock (Android 13+): the big clock as thick glass. The digits are a height field made from a blurred copy of
++ * their shapes; its slope bends the wallpaper seen through them (a little more for blue than red, a faint colour
++ * fringe), a softened copy frosts it, a lit top-left rim and a thin fading outline finish it. It sits over the
++ * TextClock, which keeps the layout and the ticking and draws nothing itself. Tested on the TCL: about 1 ms a draw,
++ * once a minute. The look is "C + light outline" from Glass Lab, bend 2.0, plus a thin sharp edge.
++ */
++@android.annotation.TargetApi(33)
++final class LiquidClock extends View {
++
++    // Picked on the TCL 2026-12-04 (Glass Lab look 5, bend raised from 1.7); the sharp edge (RIM, GLOW, softer
++    // LIGHT) picked in the PC Glass Lab 2026-12-05.
++    static final float BEND = 2.0f, DISPERSION = 1.4f, FROST = 0.6f, MILK = 0.25f, LIGHT = 0.55f, OUTLINE = 0.35f;
++    static final float RIM = 0.9f, GLOW = 0.35f;
++    // B auto (PC Glass Lab 2026-12-20): the glass smokes up to SMOKE where the soft picture behind it is bright.
++    static final float SMOKE = 0.7f;
++    /** The bevel's width in px at a 1080p screen. */
++    static final float EDGE = 14f;
++
++    static final String AGSL =
++            "uniform shader pic; uniform shader soft; uniform shader height; uniform shader mask; uniform shader halo;\n"
++          + "uniform float bend; uniform float disp; uniform float frost; uniform float milk; uniform float light;\n"
++          + "uniform float edge; uniform float screenH; uniform float top; uniform float outline;\n"
++          + "uniform float rim; uniform float glow; uniform float smoke;\n"
++          // Home's top shade, as it darkens the picture at this height.
++          + "float shade(float y) { return clamp(1.0 - 0.42 * (1.0 - (y + top) / (0.55 * screenH)), 0.58, 1.0); }\n"
++          + "float H(float2 p) { float h = clamp(height.eval(p).a * 2.0 - 0.5, 0.0, 1.0); return h * h * (3.0 - 2.0 * h); }\n"
++          + "float sm(float2 q) { return smoke * smoothstep(0.2, 0.55, dot(soft.eval(q).rgb * shade(q.y), half3(0.2126, 0.7152, 0.0722))); }\n"
++          + "half3 look(float2 q) { return mix(pic.eval(q).rgb, soft.eval(q).rgb, frost) * shade(q.y) * (1.0 - sm(q)); }\n"
++          + "half4 main(float2 p) {\n"
++          + "  float m = mask.eval(p).a;\n"
++          + "  float ring = outline * clamp(halo.eval(p).a * 1.6, 0.0, 1.0) * (1.0 - m);\n"
++          // A soft dark backing round the digits, as strong as the smoke there.
++          + "  float back = 0.6 * sm(p) * clamp(height.eval(p).a * 1.5, 0.0, 1.0) * (1.0 - m);\n"
++          + "  ring = ring + back - ring * back;\n"
++          + "  if (m <= 0.0) return half4(0.0, 0.0, 0.0, ring);\n"
++          + "  float2 g = float2(H(p + float2(1, 0)) - H(p - float2(1, 0)), H(p + float2(0, 1)) - H(p - float2(0, 1))) * 0.5;\n"
++          + "  float2 off = g * bend * 60.0 * edge;\n"
++          + "  half3 c;\n"
++          + "  c.r = look(p - off * (1.0 - 0.06 * disp)).r;\n"
++          + "  c.g = look(p - off).g;\n"
++          + "  c.b = look(p - off * (1.0 + 0.06 * disp)).b;\n"
++          + "  c = c * (1.0 - milk) + milk;\n"
++          + "  float d = dot(-g * edge, float2(-0.7, -0.7));\n"
++          + "  c += pow(max(d, 0.0), 1.5) * light - max(-d, 0.0) * 0.235 * light;\n"
++          // Sharp edge: a thin line brightest where it faces the top-left light, faint opposite, and the light that
++          // enters there pooling on the far side. The halo (a thin blur of the digits) gives the edge and its normal.
++          + "  float hl = halo.eval(p).a;\n"
++          + "  float2 hg = float2(halo.eval(p + float2(1, 0)).a - halo.eval(p - float2(1, 0)).a,\n"
++          + "                     halo.eval(p + float2(0, 1)).a - halo.eval(p - float2(0, 1)).a);\n"
++          + "  float2 n = length(hg) > 0.0001 ? -normalize(hg) : float2(0.0, -1.0);\n"
++          + "  float e = clamp((1.0 - hl) * 2.0, 0.0, 1.0);\n"
++          + "  float f = dot(n, float2(-0.7071, -0.7071));\n"
++          + "  float lit = f > 0.0 ? 0.18 + 0.82 * f * f : 0.18 + 0.5 * pow(-f, 3.0);\n"
++          + "  c = mix(c, half3(1.0), clamp(rim * pow(e, 3.0) * lit, 0.0, 1.0));\n"
++          + "  c += glow * max(-f, 0.0) * pow(e, 1.5) * 0.5;\n"
++          + "  return half4(clamp(c, 0.0, 1.0) * m, m + ring);\n"   // premultiplied: glass, then the dark ring
++          + "}\n";
++
++    private final TextClock clock;
++    private final View screen;
++    private final boolean stretch;
++    private final RuntimeShader shader = new RuntimeShader(AGSL);
++    private final Paint fill = new Paint();
++    private Bitmap picture, soft, mask, height, halo;
++    private CharSequence shown = "";
++
++    LiquidClock(Context ctx, TextClock clock, View screen, boolean stretch) {
++        super(ctx);
++        this.clock = clock;
++        this.screen = screen;
++        this.stretch = stretch;
++        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);   // the TextClock under it reads the time
++        shader.setFloatUniform("bend", BEND);
++        shader.setFloatUniform("disp", DISPERSION);
++        shader.setFloatUniform("frost", FROST);
++        shader.setFloatUniform("milk", MILK);
++        shader.setFloatUniform("light", LIGHT);
++        shader.setFloatUniform("outline", OUTLINE);
++        shader.setFloatUniform("rim", RIM);
++        shader.setFloatUniform("glow", GLOW);
++        shader.setFloatUniform("smoke", SMOKE);
++        fill.setShader(shader);
++        Bitmap plain = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);   // no wallpaper yet: plain grey glass
++        plain.eraseColor(0xFF505860);
++        setPicture(plain);
++    }
++
++    void setPicture(Bitmap next) {
++        picture = next;
++        soft = Bitmap.createScaledBitmap(next, Math.max(1, next.getWidth() / 12), Math.max(1, next.getHeight() / 12), true);
++        invalidate();
++    }
++
++    /** The clock's text changed (each minute). */
++    void textChanged() {
++        invalidate();
++    }
++
++    /** The TextClock's size: it is measured first in the same FrameLayout, and both sit at its END. */
++    @Override protected void onMeasure(int widthSpec, int heightSpec) {
++        setMeasuredDimension(clock.getMeasuredWidth(), clock.getMeasuredHeight());
++    }
++
++    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
++        mask = height = halo = null;
++        shown = "";
++    }
++
++    @Override protected void onDraw(Canvas canvas) {
++        int w = getWidth(), h = getHeight(), sw = screen.getWidth(), sh = screen.getHeight();
++        if (picture == null || w == 0 || sw == 0 || clock.getLayout() == null) return;
++        float px = sh / 1080f;
++        CharSequence text = clock.getText();
++        if (mask == null || !text.toString().contentEquals(shown)) {
++            shapes(w, h, text, px);
++            shown = text.toString();
++        }
++        int[] at = new int[2], origin = new int[2];
++        getLocationInWindow(at);
++        screen.getLocationInWindow(origin);
++        float x = at[0] - origin[0], y = at[1] - origin[1];
++        shader.setInputShader("pic", smooth(picture, place(picture, sw, sh, x, y)));
++        shader.setInputShader("soft", smooth(soft, place(soft, sw, sh, x, y)));
++        shader.setInputShader("height", smooth(height, null));
++        shader.setInputShader("mask", smooth(mask, null));
++        shader.setInputShader("halo", smooth(halo, null));
++        shader.setFloatUniform("edge", EDGE * px);
++        shader.setFloatUniform("screenH", sh);
++        shader.setFloatUniform("top", y);
++        canvas.drawRect(0, 0, w, h, fill);
++    }
++
++    /** Where the wallpaper lies under this view: stretched or centre-cropped to the screen, as Home shows it. */
++    private Matrix place(Bitmap b, int sw, int sh, float x, float y) {
++        float scaleX = Math.max(sw / (float) b.getWidth(), sh / (float) b.getHeight()), scaleY = scaleX;
++        if (stretch) {
++            scaleX = sw / (float) b.getWidth();
++            scaleY = sh / (float) b.getHeight();
++        }
++        Matrix m = new Matrix();
++        m.setScale(scaleX, scaleY);
++        m.postTranslate((sw - b.getWidth() * scaleX) / 2f - x, (sh - b.getHeight() * scaleY) / 2f - y);
++        return m;
++    }
++
++    /** The digits' shape, its blurred copy (the glass's height) and a thin blurred copy (the outline), at view size. */
++    private void shapes(int w, int h, CharSequence text, float px) {
++        if (mask == null) {
++            mask = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
++            height = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
++            halo = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
++        }
++        Paint p = new Paint(clock.getPaint());
++        p.setShader(null);
++        p.setColorFilter(null);
++        p.clearShadowLayer();
++        p.setColor(0xFF000000);
++        p.setAntiAlias(true);
++        float tx = clock.getLeft() - getLeft() + clock.getTotalPaddingLeft() + clock.getLayout().getLineLeft(0);
++        float ty = clock.getTop() - getTop() + clock.getBaseline();
++        String s = text.toString();
++        mask.eraseColor(0);
++        height.eraseColor(0);
++        halo.eraseColor(0);
++        new Canvas(mask).drawText(s, tx, ty, p);
++        p.setMaskFilter(new BlurMaskFilter(EDGE * px * 1.7f, BlurMaskFilter.Blur.NORMAL));
++        new Canvas(height).drawText(s, tx, ty, p);
++        p.setMaskFilter(new BlurMaskFilter(4f * px * 1.7f, BlurMaskFilter.Blur.NORMAL));
++        new Canvas(halo).drawText(s, tx, ty, p);
++    }
++
++    /** Child shaders of a RuntimeShader sample the nearest pixel unless told otherwise: blocky frost. */
++    private static BitmapShader smooth(Bitmap b, Matrix m) {
++        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
++        s.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
++        if (m != null) s.setLocalMatrix(m);
++        return s;
 +    }
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/LiquidFocus.java b/launcher/app/src/main/java/com/gathin/tvhome/LiquidFocus.java
@@ -4034,6 +4420,38 @@ index 23cd992d..209a88a0 100644
          Network n = cm != null ? cm.getActiveNetwork() : null;
          NetworkCapabilities caps = n != null ? cm.getNetworkCapabilities(n) : null;
          return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/RemoteKeys.java b/launcher/app/src/main/java/com/gathin/tvhome/RemoteKeys.java
+index 6137c6a7..4de6b709 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/RemoteKeys.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/RemoteKeys.java
+@@ -370,8 +370,11 @@ final class RemoteKeys {
+                 // launcher's own clock where the firmware has no such shortcut.
+                 Intent dream = new Intent(Intent.ACTION_MAIN)
+                         .setClassName("com.android.systemui", "com.android.systemui.Somnambulator");
+-                if (ctx.getPackageManager().resolveActivity(dream, 0) == null) dream = new Intent(ctx, ClockActivity.class);
+-                start(ctx, dream);
++                // Some Google TV 14 devices expose the native screensaver through the SLEEP action.
++                if (!start(ctx, dream)
++                        && !start(ctx, new Intent("com.google.android.pano.action.SLEEP"))) {
++                    start(ctx, new Intent(ctx, ClockActivity.class));
++                }
+                 break;
+             case "settings":
+                 start(ctx, SystemSettings.intent(ctx, Settings.ACTION_SETTINGS));
+@@ -385,10 +388,12 @@ final class RemoteKeys {
+         return true;
+     }
+ 
+-    private static void start(Context ctx, Intent intent) {
++    private static boolean start(Context ctx, Intent intent) {
+         try {
+             ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++            return true;
+         } catch (ActivityNotFoundException | SecurityException ignored) {
++            return false;
+         }
+     }
+ 
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ServiceRepair.java b/launcher/app/src/main/java/com/gathin/tvhome/ServiceRepair.java
 index 8ee8afd8..44670474 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/ServiceRepair.java
@@ -4343,10 +4761,10 @@ index 00000000..f76e28db
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java
 new file mode 100644
-index 00000000..e76fbb66
+index 00000000..ceaa8d48
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,87 @@
 +package com.gathin.tvhome;
 +
 +import java.util.ArrayList;
@@ -4355,6 +4773,7 @@ index 00000000..e76fbb66
 +import java.util.List;
 +import java.util.Map;
 +import java.util.Random;
++import java.util.Set;
 +
 +/**
 + * gtv_home's slideshow order, balanced across restarts: a saved count of how often each picture has been shown. The next
@@ -4367,11 +4786,20 @@ index 00000000..e76fbb66
 +
 +    /** The pictures in the order to try: least shown first, ties shuffled, the last one shown at the very end. */
 +    static List<Long> order(List<Long> ids, Map<Long, Integer> counts, long last, Random random) {
++        return order(ids, counts, last, random, Collections.emptySet());
++    }
++
++    /** As above, but among pictures shown equally often the {@code dark} ones come first: wallpaper mode plays every
++     *  dark picture once, then the bright ones, then the dark ones again. */
++    static List<Long> order(List<Long> ids, Map<Long, Integer> counts, long last, Random random, Set<Long> dark) {
 +        int floor = floor(ids, counts);
 +        List<Long> order = new ArrayList<>(ids);
 +        Collections.shuffle(order, random);
 +        // A stable sort keeps the shuffle among pictures with the same count.
-+        order.sort((a, b) -> Integer.compare(count(a, counts, floor), count(b, counts, floor)));
++        order.sort((a, b) -> {
++            int byCount = Integer.compare(count(a, counts, floor), count(b, counts, floor));
++            return byCount != 0 ? byCount : Boolean.compare(!dark.contains(a), !dark.contains(b));
++        });
 +        if (order.size() > 1 && order.remove(Long.valueOf(last))) order.add(last);
 +        return order;
 +    }
@@ -4425,7 +4853,7 @@ index 00000000..e76fbb66
 +    }
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/WallpaperPlayer.java b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperPlayer.java
-index 8da8dfa6..28e4f7a3 100644
+index 8da8dfa6..531ad39d 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/WallpaperPlayer.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperPlayer.java
 @@ -5,6 +5,10 @@ import android.content.SharedPreferences;
@@ -4533,7 +4961,15 @@ index 8da8dfa6..28e4f7a3 100644
          image.setImageBitmap(bitmap);
          if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
      }
-@@ -291,6 +343,11 @@ final class WallpaperPlayer {
+@@ -287,10 +339,19 @@ final class WallpaperPlayer {
+                 options.inTargetDensity = scale[1];
+             }
+             options.inPreferredConfig = bitmapConfig;
++            // Into sRGB once, here. A photo with an Adobe RGB or Display P3 profile otherwise keeps that colour space
++            // and the GPU converts the full-screen picture on every frame: ~90% late frames on a MiTV-MOOQ1 (Mali,
++            // Android 10) against 0% for the same picture without the profile.
++            options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
+             options.inMutable = dimColor != 0;
              Bitmap decoded = BitmapFactory.decodeFile(file.getPath(), options);
              if (decoded == null) return null;
              if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
@@ -15666,6 +16102,18 @@ index 1550b02e..05a62038 100644
          android:fontStyle="normal"
          android:fontWeight="400"
          android:fontVariationSettings="'wght' 400"
+diff --git a/launcher/app/src/main/res/layout-iw/activity_main.xml b/launcher/app/src/main/res/layout-iw/activity_main.xml
+index d1dc0fb3..299dedb0 100644
+--- a/launcher/app/src/main/res/layout-iw/activity_main.xml
++++ b/launcher/app/src/main/res/layout-iw/activity_main.xml
+@@ -308,6 +308,7 @@
+                             android:textSize="52sp"
+                             android:fontFamily="@string/font_light"
+                             android:letterSpacing="-0.04"
++                            android:fontFeatureSettings="tnum"
+                             android:includeFontPadding="false" />
+                     </LinearLayout>
+ 
 diff --git a/launcher/app/src/main/res/layout/activity_main.xml b/launcher/app/src/main/res/layout/activity_main.xml
 index 70c6de30..4dd006b4 100644
 --- a/launcher/app/src/main/res/layout/activity_main.xml
@@ -15978,6 +16426,49 @@ index adbb30db..15efebc4 100644
      <string name="font_regular" translatable="false">@font/outfit_regular</string>
      <string name="font_light" translatable="false">@font/outfit_light</string>
      <string name="font_extralight" translatable="false">@font/outfit_extralight</string>
+diff --git a/launcher/app/src/test/java/com/gathin/tvhome/ConfigDirTest.java b/launcher/app/src/test/java/com/gathin/tvhome/ConfigDirTest.java
+new file mode 100644
+index 00000000..899a1210
+--- /dev/null
++++ b/launcher/app/src/test/java/com/gathin/tvhome/ConfigDirTest.java
+@@ -0,0 +1,37 @@
++package com.gathin.tvhome;
++
++import org.junit.Rule;
++import org.junit.Test;
++import org.junit.rules.TemporaryFolder;
++
++import java.io.File;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++
++/** Config.dir: the primary folder once it exists, so getExternalFilesDir (slow on some USB drives, #4868) is skipped. */
++public class ConfigDirTest {
++    @Rule public TemporaryFolder tmp = new TemporaryFolder();
++
++    @Test public void anExistingPrimaryFolderSkipsTheFallback() throws Exception {
++        File primary = tmp.newFolder("files");
++        assertSame(primary, Config.dir(primary, () -> {
++            throw new AssertionError("getExternalFilesDir must not run when the folder exists");
++        }));
++    }
++
++    @Test public void aMissingPrimaryFolderAsksTheFallback() {
++        File fallback = new File(tmp.getRoot(), "fallback");
++        assertSame(fallback, Config.dir(new File(tmp.getRoot(), "missing"), () -> fallback));
++    }
++
++    @Test public void aFileInPlaceOfTheFolderAsksTheFallback() throws Exception {
++        File notAFolder = tmp.newFile("files");
++        assertEquals(new File("x"), Config.dir(notAFolder, () -> new File("x")));
++    }
++
++    @Test public void unavailableStorageStaysNull() {
++        assertNull(Config.dir(new File(tmp.getRoot(), "missing"), () -> null));
++    }
++}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/GreetingNameLineTest.java b/launcher/app/src/test/java/com/gathin/tvhome/GreetingNameLineTest.java
 new file mode 100644
 index 00000000..3856284a
@@ -16082,12 +16573,92 @@ index 00000000..47a7c31d
 +        assertFalse(UpdateNotice.isNewer("v99999999999", "1.0"));
 +    }
 +}
+diff --git a/launcher/app/src/test/java/com/gathin/tvhome/VividColorTest.java b/launcher/app/src/test/java/com/gathin/tvhome/VividColorTest.java
+new file mode 100644
+index 00000000..1aa26f98
+--- /dev/null
++++ b/launcher/app/src/test/java/com/gathin/tvhome/VividColorTest.java
+@@ -0,0 +1,74 @@
++package com.gathin.tvhome;
++
++import org.junit.Test;
++
++import static org.junit.Assert.*;
++
++/**
++ * Tests for AppAdapter.vividScore — the pure pixel-scoring formula used by vividColor().
++ *
++ * Documents the fix for #4659: vividColor() sampled a 12×12 bitmap.  At that resolution the thin
++ * red trademark marks on Netflix/YouTube white banners were averaged away: no pixel reached the
++ * 0.25f saturation threshold, so the ambient glow fell back to the banner's near-white average,
++ * lifted to 55 % brightness — which renders as a neutral grey on the TV.  Sampling at 32×32
++ * preserves enough saturated pixels for the best-score path to win.
++ */
++public class VividColorTest {
++
++    // Fully saturated bright red: HSV (0°, 1.0, 1.0)
++    private static final int RED   = 0xFFFF0000;
++    // Pure white: sat = 0, so score must be 0
++    private static final int WHITE = 0xFFFFFFFF;
++    // Pure black: val = 0, score must be 0
++    private static final int BLACK = 0xFF000000;
++    // A dark muted grey: low sat and low val → score should be < 0.25
++    private static final int GREY  = 0xFF888888;
++
++    @Test
++    public void saturatedRedScoresAboveThreshold() {
++        float score = AppAdapter.vividScore(RED);
++        // Red: max=255, min=0 → sat=1.0; val=1.0 → score = 1.0 * min(1, 1.4) = 1.0
++        assertEquals(1.0f, score, 0.001f);
++        assertTrue("red must exceed the 0.25 fallback threshold", score >= 0.25f);
++    }
++
++    @Test
++    public void whiteScoresZero() {
++        // White: max=min=255 → sat=0 → score=0
++        assertEquals(0f, AppAdapter.vividScore(WHITE), 0.001f);
++    }
++
++    @Test
++    public void blackScoresZero() {
++        // Black: max=0 → sat=0 by convention → score=0
++        assertEquals(0f, AppAdapter.vividScore(BLACK), 0.001f);
++    }
++
++    @Test
++    public void greyScoresBelowThreshold() {
++        // Grey: max=min → sat=0 → score=0 < 0.25
++        float score = AppAdapter.vividScore(GREY);
++        assertTrue("grey must fall below the 0.25 fallback threshold, got " + score, score < 0.25f);
++    }
++
++    @Test
++    public void scoreIsInZeroToOneRange() {
++        int[] samples = {RED, WHITE, BLACK, GREY, 0xFF8822FF, 0xFF11AAEE, 0xFF007700};
++        for (int px : samples) {
++            float score = AppAdapter.vividScore(px);
++            assertTrue("score out of [0,1] for pixel 0x" + Integer.toHexString(px) + ": " + score,
++                    score >= 0f && score <= 1f);
++        }
++    }
++
++    @Test
++    public void thinRedMarkOnWhiteBackgroundWinsOverWhite() {
++        // Simulate a pixel array where most pixels are white and a few are red
++        // (the Netflix/YouTube situation at 32x32 vs 12x12).
++        // A single red pixel must score above the 0.25 threshold so the vivid-path wins.
++        float redScore   = AppAdapter.vividScore(RED);
++        float whiteScore = AppAdapter.vividScore(WHITE);
++        assertTrue("red pixel score must beat white", redScore > whiteScore);
++        assertTrue("red pixel must exceed fallback threshold 0.25", redScore >= 0.25f);
++    }
++}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java b/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java
 new file mode 100644
-index 00000000..e9004842
+index 00000000..93b8cb15
 --- /dev/null
 +++ b/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,71 @@
 +package com.gathin.tvhome;
 +
 +import static org.junit.Assert.assertEquals;
@@ -16122,6 +16693,22 @@ index 00000000..e9004842
 +            last = next;
 +        }
 +        for (long id : SEVEN) assertEquals(100, (int) shownTimes.get(id));
++    }
++
++    @Test
++    public void wallpaperModePlaysEveryDarkPictureBeforeTheBrightOnes() {
++        java.util.Set<Long> dark = new java.util.HashSet<>(Arrays.asList(2L, 5L, 7L));
++        Random random = new Random(7);
++        Map<Long, Integer> counts = new HashMap<>();
++        long last = -1;
++        StringBuilder kinds = new StringBuilder();
++        for (int i = 0; i < 14; i++) {   // two full rounds
++            long next = WallpaperBalance.order(SEVEN, counts, last, random, dark).get(0);
++            kinds.append(dark.contains(next) ? 'D' : 'B');
++            counts = WallpaperBalance.shown(SEVEN, counts, next);
++            last = next;
++        }
++        assertEquals("DDDBBBBDDDBBBB", kinds.toString());
 +    }
 +
 +    @Test

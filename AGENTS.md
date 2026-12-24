@@ -50,9 +50,10 @@ Change these in `theme/config.json`, then run the installer again:
 | Key | Default | What it does |
 |---|---|---|
 | `glass_clock` | true | Frosted glass clock. It keeps a contrast floor and adds a dark halo over busy pictures. The halo is the dark backing: with `text_shadows` false it is faint, so over bright, busy photos set this false too (solid white clock) |
+| `liquid_clock` | false | Android 13+ only (ignored on older TVs): the big clock as thick glass that bends and frosts the wallpaper behind it, with a sharp lit edge. It smokes darker by itself where the picture behind it is bright. Replaces `glass_clock` when on. About 1 ms per draw, once a minute (tested on the TCL only) |
 | `text_shadows` | true | Big soft shadows under the clock and greeting. Some MediaTek GPUs draw them as a grey box: false leaves a short light shadow |
 | `liquid_glass` | true | Glass top bar and the moving glass focus |
-| `wallpaper_mode` | true | After 5 s idle only the wallpaper, clock and greeting stay; the next key only wakes |
+| `wallpaper_mode` | true | After 5 s idle only the wallpaper, clock and greeting stay; the next key only wakes. Dark pictures play first, then the bright ones; picked by brightness, no setup |
 | `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen; anything else crops |
 | `tile_glow_ring` | false | A white ring off the focused tile, besides its glow |
 | `weather_location` | unset | `"lat,lon"`: weather in the greeting from open-meteo.com. Unset means no network at all |
