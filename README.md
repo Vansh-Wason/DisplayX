@@ -12,11 +12,11 @@
 
 ◆ **A new line every time you come Home.** It follows the hour, and the weather if you turn it on.
 
-<p align="center"><img src="docs/greetings.jpg" width="900" alt="Three greetings on a real TV: Tomorrow can wait. / Nice night out. Nicer in here. / Nice to have you back."></p>
+<p align="center"><img src="docs/greetings.jpg" width="900" alt="Three greetings on a real TV in one evening: Clocked out. Tuned in. / Good evening. / Pizza night?"></p>
 
 ◆ **Frosted glass clock.** Your wallpaper shows through the digits, which stay readable on any picture.
 
-<p align="center"><img src="docs/clock.jpg" width="600" alt="The glass clock over the Leaves photo, on a real TV"></p>
+<p align="center"><img src="docs/clock.jpg" width="600" alt="The glass clock over the included picture, on a real TV"></p>
 
 ◆ **Continue watching.** Resume your shows in one press. The focused one grows, the rest step back.
 
