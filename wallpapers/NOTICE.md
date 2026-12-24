@@ -1,7 +1,6 @@
 # Wallpapers: notice
 
 The four photos (01 to 04) were downloaded from free stock-photo sites whose licences allow free commercial use.
-05-eagle.jpg is an illustration of the Jatayu sculpture in Kerala, India.
 
 **All rights reserved by their respective owners.** Each picture remains the property of its creator. Copyright stays
 with them: the pictures are **not** covered by this project's MIT licence and are included only as optional wallpapers.

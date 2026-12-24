@@ -26,8 +26,8 @@
 
 <p align="center"><img src="docs/hover.jpg" width="600" alt="The Wi-Fi menu over the glass top bar, on a real TV"></p>
 
-◆ **Wallpaper mode, five pictures included.** After 5 s idle only the picture and the time remain, darkest
-pictures first; the next press just wakes it. Five pictures come with it, or bring your own.
+◆ **Wallpaper mode, four pictures included.** After 5 s idle only the picture and the time remain, darkest
+pictures first; the next press just wakes it. Four pictures come with it, or bring your own.
 
 <p align="center"><img src="docs/scenes.jpg" width="900" alt="Wallpaper mode on a real TV with the four included photos: Leaves, Mist, Horizon, Ribbon"></p>
 
@@ -54,7 +54,7 @@ bash install.sh <address shown under Wireless debugging>
 
 It pairs, installs, adds the wallpapers and makes DisplayX your Home. Then four optional choices, picked with the arrow keys,
 each showing what it costs. Press Enter four times and nothing extra goes online:<br>
-**wallpapers** (the five pictures or yours) · **a name** (or none) · **weather** (off, found automatically, or your city) · **update notes** (off or on).
+**wallpapers** (the four pictures or yours) · **a name** (or none) · **weather** (off, found automatically, or your city) · **update notes** (off or on).
 
 <p align="center"><img src="docs/installer.png" width="900" alt="The installer's four choices in a PowerShell window"></p>
 
