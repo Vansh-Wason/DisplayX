@@ -94,9 +94,16 @@ each showing what it costs. Press Enter four times and nothing extra goes online
 **Permissions**
 - `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE` on Android 8 to 12: your wallpapers.
 - `READ_TV_LISTINGS`: Continue watching.
-- `INTERNET`: posters from your streaming apps, and the opt-in weather from open-meteo.com.
+- `INTERNET`: see the list below.
 - Accessibility (`HomeKeyService`): sends the Home button here on TVs whose Home button skips the chosen Home.
 - Unchanged from cleanyourtv's launcher: `ACCESS_NETWORK_STATE` and `ACCESS_WIFI_STATE` (the network button), `ACCESS_FINE_LOCATION` (the Wi-Fi name) and `WRITE_SECURE_SETTINGS`. The last two only work if granted over ADB, and the installer grants neither.
+
+**Everywhere it goes online**
+- The TV, always: Continue watching poster images, from the addresses your streaming apps give.
+- The TV, only if you turn weather on: open-meteo.com, hourly, with your place rounded to about 10 km.
+- The TV, only if you turn update notes on: GitHub's releases API, once a day. It never downloads or installs anything.
+- The installer, on your computer: GitHub for the release, Google for adb if you have none, and, only if you pick weather, ipwho.is or open-meteo.com once to find your city.
+- Nothing else: no account, no analytics, no ads.
 
 **Build from source**
 1. Apply `source/displayx.patch` to [cleanyourtv](https://github.com/Gathin23/cleanyourtv) at `718f98c9`.
