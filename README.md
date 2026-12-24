@@ -26,10 +26,10 @@
 
 <p align="center"><img src="docs/hover.jpg" width="600" alt="The Wi-Fi menu over the glass top bar, on a real TV"></p>
 
-◆ **Wallpaper mode, four pictures included.** After 5 s idle only the picture and the time remain, darkest
-pictures first; the next press just wakes it. Four pictures come with it, or bring your own.
+◆ **Wallpaper mode.** After 5 s idle only the picture and the time remain, darkest pictures first; the next press
+just wakes it. One picture comes with it; add your own for a slideshow.
 
-<p align="center"><img src="docs/scenes.jpg" width="900" alt="Wallpaper mode on a real TV with the four included photos: Leaves, Mist, Horizon, Ribbon"></p>
+<p align="center"><img src="docs/scenes.jpg" width="600" alt="Wallpaper mode on a real TV with the included picture, Ribbon"></p>
 
 ◆ **Light.** 64 MB against Google TV home's ~176 MB. No ads, no tracking, no account.
 
@@ -54,7 +54,7 @@ bash install.sh <address shown under Wireless debugging>
 
 It pairs, installs, adds the wallpapers and makes DisplayX your Home. Then four optional choices, picked with the arrow keys,
 each showing what it costs. Press Enter four times and nothing extra goes online:<br>
-**wallpapers** (the four pictures or yours) · **a name** (or none) · **weather** (off, found automatically, or your city) · **update notes** (off or on).
+**wallpapers** (the included picture or yours) · **a name** (or none) · **weather** (off, found automatically, or your city) · **update notes** (off or on).
 
 <p align="center"><img src="docs/installer.png" width="900" alt="The installer's four choices in a PowerShell window"></p>
 
@@ -123,9 +123,8 @@ other product names, logos, app icons, show titles and artwork that appear in sc
 of their respective owners. They are shown only to illustrate how the Home displays your own apps and shows (nominative
 use); DisplayX promotes no show, app or brand.</sub>
 
-<sub><b>Wallpapers.</b> The four included photos were downloaded from free stock-photo sites whose licences allow free
-commercial use. Copyright stays with their photographers. They are not covered by this project's MIT licence and are not
-sold; they are shipped only as optional wallpapers. Any resemblance to a film, game or character is not a claim of
+<sub><b>Wallpapers.</b> One picture is included as an optional wallpaper. Copyright stays with its creator. It is not covered
+by this project's MIT licence and is not sold. Any resemblance to a film, game or character is not a claim of
 connection to it.</sub>
 
 <sub><b>Takedown.</b> If you own anything shown or included here and want it credited or removed, open an issue and it

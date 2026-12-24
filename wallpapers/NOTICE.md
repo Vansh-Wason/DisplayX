@@ -1,12 +1,12 @@
 # Wallpapers: notice
 
-The four photos (01 to 04) were downloaded from free stock-photo sites whose licences allow free commercial use.
+04-ribbon.jpg is included as an optional wallpaper.
 
-**All rights reserved by their respective owners.** Each picture remains the property of its creator. Copyright stays
-with them: the pictures are **not** covered by this project's MIT licence and are included only as optional wallpapers.
+**All rights reserved by its owner.** The picture remains the property of its creator. Copyright stays with them: it
+is **not** covered by this project's MIT licence and is included only as an optional wallpaper.
 
-DisplayX is a free, non-commercial project. It earns nothing from these pictures or from anything else in this repo,
+DisplayX is a free, non-commercial project. It earns nothing from this picture or from anything else in this repo,
 and nothing here is sold. DisplayX is not affiliated with any photographer, artist, site, film, game or character the
-pictures may resemble.
+picture may resemble.
 
-If you own one of these pictures and want it credited or removed, open an issue and it will be handled promptly.
+If you own this picture and want it credited or removed, open an issue and it will be handled promptly.
