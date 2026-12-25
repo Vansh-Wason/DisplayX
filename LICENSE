@@ -1,7 +1,10 @@
 MIT License
 
+Copyright (c) 2026 DisplayX contributors
+
 DisplayX is built on cleanyourtv (https://github.com/Gathin23/cleanyourtv), whose MIT licence and copyright notice
 are kept in LICENSE-cleanyourtv. The changes in this repository are released under the same MIT terms.
+The Inter font built into the app is not MIT: it is under the SIL Open Font License 1.1, in INTER-FONT-OFL.txt.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the

@@ -2,7 +2,8 @@
 
 > A lightweight, wallpaper-first Home screen for Android TV and Google TV, built on the cleanyourtv launcher (MIT).
 > Home measured 43 MB on a 1.8 GB TV. It has a frosted glass clock, a moving glass focus, a wallpaper mode,
-> Continue watching, and a balanced wallpaper slideshow. No network use unless the owner sets a weather location.
+> Continue watching, and a balanced wallpaper slideshow. It goes online for Continue watching poster images and,
+> only if the owner turns them on, the weather and a daily update note.
 > It installs beside the cleanyourtv launcher under its own app ID.
 
 ## Docs
@@ -15,7 +16,12 @@
 ## Facts
 
 - Platforms: Android TV and Google TV, minSdk 26. Tested on Google TV 14 (MediaTek, 1.8 and 2.4 GB RAM), Android TV 11 (OnePlus, 2 GB) and an Android TV 8 emulator.
-- Install: `install.ps1` (Windows) or `install.sh` (macOS, Linux).
+- Install: `install.ps1` (Windows) or `install.sh` (macOS, Linux), over Wireless debugging (Android 11 and later) or Network debugging on port 5555 (Android TV 8 to 10). Running it again updates and keeps the earlier answers. It prints the app file's SHA-256 to compare with the release notes; given `-Sha256 <value>` (`DISPLAYX_SHA256=<value>`) it compares it and stops if it differs.
+- Language: DisplayX's own Home text is English, left to right.
 - Permissions: `READ_MEDIA_IMAGES` or, on Android 8-12, `READ_EXTERNAL_STORAGE` (wallpapers), `READ_TV_LISTINGS` (Continue watching), `INTERNET` (Continue watching
-  poster images from the streaming apps' own addresses, and the opt-in weather), and an accessibility helper (only on TVs whose Home button skips the chosen Home).
-- Undo: `adb uninstall <app id>`.
+  poster images from the streaming apps' own addresses, the opt-in weather from open-meteo.com, and the opt-in daily update note from GitHub's releases API),
+  an accessibility helper that the installer always turns on (it sends the Home button to DisplayX), and notification access that the installer grants
+  (it only restarts the helper after the TV kills it; no notification is read). Unchanged from cleanyourtv: `ACCESS_NETWORK_STATE`,
+  `ACCESS_WIFI_STATE`, `ACCESS_FINE_LOCATION` and `WRITE_SECURE_SETTINGS` (the last two work only if granted over ADB; the installer grants neither),
+  and `yandex.tv.permission.ACCESS_TV_SOURCE` (a TV maker's permission: opens HDMI and tuner inputs on Yandex TV sets; other TVs ignore it).
+- Undo: on the TV, Settings > Apps > DisplayX > Uninstall; or the installer with `-Uninstall` (`UNINSTALL=1`). Left on the TV, all harmless: photos copied to Pictures/TV_Wallpapers, the accessibility switch on, the TV's own Home app enabled, the computer's debugging pairing.
