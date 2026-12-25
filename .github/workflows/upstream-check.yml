@@ -62,7 +62,7 @@ jobs:
         run: |
           cd upstream/launcher
           # The version numbers are the ones in the README's build command: keep the two in step.
-          if ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=16 -PlauncherVersionName=1.4 -PlauncherDisplayX=true; then
+          if ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=17 -PlauncherVersionName=1.4.1 -PlauncherDisplayX=true; then
             echo "result=pass" >> "$GITHUB_OUTPUT"; else echo "result=fail" >> "$GITHUB_OUTPUT"; fi
 
   # The only job that may write, and only issues. It runs none of the fetched code.

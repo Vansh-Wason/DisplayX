@@ -104,21 +104,49 @@ if (-not $ok) {
 $dir = "/sdcard/Android/data/$Package/files"
 $helper = "$Package/$cls.HomeKeyService"
 
+# What the TV's DisplayX is set to; an empty object where it has nothing yet, $null when the TV did not answer.
+function OldSettings {
+    $raw = ShText "cat $dir/config.json 2>/dev/null; echo; echo displayx-end"
+    if ($raw -notmatch 'displayx-end') { return $null }
+    try { $was = $raw.Replace('displayx-end', '') | ConvertFrom-Json } catch { }
+    if ($was) { return $was }; return New-Object PSObject
+}
+# The Homes the TV has switched on besides DisplayX. Android's own stand-ins (a blank FallbackHome, the setup wizard) are not one.
+function OtherHomes {
+    $raw = Sh 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
+    if (-not ($raw -match '/')) { throw 'The TV did not say which Homes it has, so nothing was removed. Run this again.' }
+    return @($raw | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[\w.]+/[\w.$]+$' -and $_ -notmatch 'FallbackHome$|setupwraith/' -and ($_ -split '/')[0] -ne $Package }).Count
+}
+# Before DisplayX goes: a TV whose own Home was switched off would be left with none. That Home is switched on again, or nothing is removed.
+function KeepAHome($was) {
+    if (OtherHomes) { return }
+    $off = @((Sh 'pm list packages -d') -replace '^package:', '' | ForEach-Object { "$_".Trim() })
+    $known = @("$($was.stock_home_redirect)", 'com.google.android.apps.tv.launcherx', 'com.google.android.tvlauncher', 'com.google.android.leanbacklauncher', 'com.mitv.tvhome')
+    foreach ($own in $known) {
+        if ($own -notmatch '^[\w.]+$' -or $off -notcontains $own) { continue }
+        Sh "pm enable $own" | Out-Null
+        if (OtherHomes) { Write-Host "  The TV's own Home ($own) was switched off: it is on again."; return }
+    }
+    throw "DisplayX is the only Home switched on, and without it this TV would have none, so nothing was removed. Switch another Home on first: 'adb shell pm list packages -d' lists what is off, 'adb shell pm enable <package>' switches it on. Then run this again."
+}
+
 if ($Uninstall) {
     Step 'Removing DisplayX'
+    KeepAHome (OldSettings)
     $others = Services   # Android drops our helper from the list by itself; this only makes sure, and keeps the others
     if ($null -ne $others) { Sh "settings put secure enabled_accessibility_services '$($others -join ':')'" }
     $said = & { $ErrorActionPreference = 'Continue'; & $Adb -s $Tv uninstall $Package 2>&1 }
     if ($LASTEXITCODE) { throw "The TV did not remove it (is DisplayX installed?): $(Reason $said)" }
-    Write-Host "`nRemoved. Your previous Home is back; its settings and the Home-button helper went with it." -ForegroundColor Green
+    Write-Host "`nRemoved. The TV has its own Home back; the DisplayX settings and the Home-button helper are gone." -ForegroundColor Green
     Write-Host "Still on the TV, all harmless: the photos in Pictures/TV_Wallpapers; the TV's accessibility switch, left on; the TV's own Home app, left enabled if the installer enabled it; this PC in the TV's list of paired debugging devices."
     Write-Host 'When you are finished, turn debugging off on the TV.'
     return
 }
 
 # What a TV that already has DisplayX is set to, so that running this again changes nothing you do not change here.
-$old = $null
-try { $old = (ShText "cat $dir/config.json 2>/dev/null") | ConvertFrom-Json } catch { }
+$old = OldSettings
+if ($null -eq $old) { Start-Sleep 2; $old = OldSettings }
+if ($null -eq $old) { throw 'The TV did not answer when asked for its settings, and going on would lose them. Nothing was changed: run this again.' }
 $onTv = 0
 [void][int]::TryParse("$(Sh 'ls /sdcard/Pictures/TV_Wallpapers 2>/dev/null | grep -ciE ''\.(jpe?g|png|webp)$''')".Trim(), [ref]$onTv)
 
@@ -251,8 +279,10 @@ $said = & { $ErrorActionPreference = 'Continue'; & $Adb -s $Tv install -r $apk 2
 if ($LASTEXITCODE -and "$said" -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
     # Signed with another key than the copy on the TV: Android will not update in place. Its answers were read above; photos stay.
     Write-Host '  This DisplayX is signed with a different key than the one on the TV, so the old copy is removed first. Your photos and answers are kept.' -ForegroundColor Yellow
+    KeepAHome $old
     & { $ErrorActionPreference = 'Continue'; & $Adb -s $Tv uninstall $Package 2>&1 | Out-Null }
     $said = & { $ErrorActionPreference = 'Continue'; & $Adb -s $Tv install -r $apk 2>&1 }
+    if ($LASTEXITCODE) { throw "The old copy is off the TV, but the TV refused the new one: $(Reason $said). The TV's own Home and your photos are there. Run this again; it will ask for your name, weather and update notes again." }
 }
 if ($LASTEXITCODE) { throw "The TV refused the install: $(Reason $said)" }
 Sh "pm grant $Package android.permission.READ_TV_LISTINGS; pm grant $Package android.permission.READ_MEDIA_IMAGES 2>/dev/null; pm grant $Package android.permission.READ_EXTERNAL_STORAGE 2>/dev/null; true"   # photos: 13+ / 8-12
@@ -290,6 +320,8 @@ $answers = "$((Sh 'cmd package resolve-activity --brief -c android.intent.catego
 $stock = if ($answers -match '^[\w.]+/[\w.$]+$') { ($answers -split '/')[0] } else { '' }   # "No activity found" is not a package
 if (-not $theme.stock_home_redirect -and $stock -and $stock -ne $Package -and $stock -ne 'android') {
     $theme | Add-Member stock_home_redirect $stock -Force
+} elseif (-not $theme.stock_home_redirect -and "$($old.stock_home_redirect)" -match '^[\w.]+$') {
+    $theme | Add-Member stock_home_redirect $old.stock_home_redirect -Force   # DisplayX answers now: the one found before stays
 }
 $lost = @($old.PSObject.Properties.Name | Where-Object { $_ -and $theme.PSObject.Properties.Name -notcontains $_ -and 'greeting_name', 'weather_location', 'update_repo', 'stock_home_redirect' -notcontains $_ })
 if ($lost) { Write-Host "Set on the TV before, not carried over: $($lost -join ', '). To keep one, add it to theme\config.json and run this again." -ForegroundColor Yellow }
@@ -297,7 +329,10 @@ $tmp = Join-Path $env:TEMP "displayx-config-$PID.json"   # its own name: two TVs
 [IO.File]::WriteAllText($tmp, ($theme | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))   # UTF-8, no byte-order mark
 Push $tmp /data/local/tmp/dx.json
 Remove-Item $tmp
-Sh "mkdir -p $dir; cp /data/local/tmp/dx.json $dir/config.json; printf '%s' '$([guid]::NewGuid().ToString('N'))' > $dir/theme_revision; rm -f /data/local/tmp/dx.json"
+# Through the app itself, for a TV that keeps adb out of the app's folder; else copied there. Then the app is asked to read it back.
+$at = "content://$Package.theme/config.json"; $back = "content read --uri $at 2>/dev/null | cmp -s - /data/local/tmp/dx.json"
+$took = "$(Sh "mkdir -p $dir 2>/dev/null; content write --uri $at < /data/local/tmp/dx.json 2>/dev/null; $back || cp /data/local/tmp/dx.json $dir/config.json 2>/dev/null; $back && echo theme-ok")" -match 'theme-ok'
+Sh "printf '%s' '$([guid]::NewGuid().ToString('N'))' > $dir/theme_revision 2>/dev/null; rm -f /data/local/tmp/dx.json"
 Sh "am force-stop $Package"
 
 # 8. The Home key helper, keeping every other accessibility service (TalkBack and others) as it was.
@@ -314,6 +349,7 @@ Start-Sleep 3
 Sh 'input keyevent KEYCODE_HOME'
 Start-Sleep 5
 $front = "$((Sh 'dumpsys activity activities' | Select-String 'topResumedActivity|mResumedActivity' | Select-Object -First 1).Line)"
+if (-not $took) { throw "DisplayX is installed, but this TV did not take its theme, so it shows a plain Home. Run this again; if it stays plain, tell us your TV's model: https://github.com/$Repo/issues" }
 if ($front -match [regex]::Escape($Package)) { Write-Host "`nDone. DisplayX is your Home." -ForegroundColor Green }
 else { Write-Host "`nInstalled. Press Home on the remote; if your old Home appears, press it once more." -ForegroundColor Yellow }
 if ($oldCopy) { Write-Host 'This was NOT the newest DisplayX: the download failed (see above), so the copy saved by an earlier run was installed. Run this again later to update.' -ForegroundColor Yellow }

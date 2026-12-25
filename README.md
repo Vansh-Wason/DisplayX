@@ -66,10 +66,10 @@ The installer also grants the permissions, copies the theme and sets up the Home
 
 <p align="center"><img src="docs/installer.png" width="900" alt="The installer's four choices in a PowerShell window"></p>
 
-↺ **Undo:** on the TV, **Settings › Apps › DisplayX › Uninstall**, and your old Home is back. From a computer: the same command with
+↺ **Undo:** on the TV, **Settings › Apps › DisplayX › Uninstall**, and your old Home is back (if you had switched it off, switch it on first). From a computer: the same command with
 `-Uninstall` added (Windows), or `UNINSTALL=1 bash install.sh <address>` (macOS, Linux).<br>
 <sub>Left on the TV afterwards, all harmless: the photos it copied (`Pictures/TV_Wallpapers`), the TV's accessibility switch (left on), the TV's own Home app (left enabled, if the installer had to enable it), and your computer in the TV's list of paired debugging devices (remove it under Wireless debugging, then turn debugging off).</sub><br>
-↻ **Update:** run the same command again. It fetches the newest release each time and keeps your earlier answers unless you change them.<br>
+↻ **Update:** run the same command again. **From 1.3 or older, download this folder again first:** its installer puts the old app back. It fetches the newest release each time and keeps your earlier answers unless you change them.<br>
 <sub>Because it always fetches the newest release, no checksum is fixed in the installer. It prints the downloaded file's SHA-256; compare it with the one in the [release notes](https://github.com/Vansh-Wason/DisplayX/releases/latest).
 To have the installer compare it and stop if it differs, give it that value: `-Sha256 <value>` (Windows) or `DISPLAYX_SHA256=<value>` before `bash` (macOS, Linux).</sub>
 
@@ -100,7 +100,7 @@ To have the installer compare it and stop if it differs, give it that value: `-S
 ✓ **No account, no ads, no tracking.** It goes online only for poster images and, if you turn them on, the weather and a daily update note.<br>
 ✓ **Installs beside your TV's own Home.** Nothing is deleted, and it's undone in one command.<br>
 ✓ **Keeps your accessibility services.** TalkBack and others stay on.<br>
-✓ **Tested.** 10,000 random remote presses with no crash, 335 unit tests, and lint with 0 errors.
+✓ **Tested.** 10,000 random remote presses with no crash, 346 unit tests, and lint with 0 errors.
 
 <details><summary><b>Permissions, build from source, settings</b></summary>
 
@@ -126,7 +126,7 @@ To have the installer compare it and stop if it differs, give it that value: `-S
 **Build from source**
 1. Get [cleanyourtv](https://github.com/Gathin23/cleanyourtv) at the commit the patch was made for: `git clone https://github.com/Gathin23/cleanyourtv`, `cd cleanyourtv`, `git checkout 718f98c9`.
 2. Apply the patch there: `git apply <DisplayX folder>/source/displayx.patch`.
-3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=16 -PlauncherVersionName=1.4 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
+3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=17 -PlauncherVersionName=1.4.1 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
 4. The APK is `launcher/app/build/outputs/apk/release/app-release.apk`. Give it to the installer: `-Apk <file>` on Windows, `APK=<file>` on macOS and Linux.
 
 Android wants every app signed, so releases carry one key and your own build carries yours; that is all it means, and anyone may build and change DisplayX. When the copy on the TV has another key, the installer removes it first and says so: your photos and answers stay.
@@ -136,8 +136,8 @@ Android wants every app signed, so releases carry one key and your own build car
 | Key | As shipped | What it does |
 |---|---|---|
 | `dock_apps` | not set | The order of the apps row: a list of package names, such as `["com.netflix.ninja", "com.google.android.youtube.tv"]`. The rest follow from A to Z |
-| `hidden_apps` | not set | A list of package names to leave off Home |
-| `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen and bends a picture that is not 16:9; any other value crops it instead. A portrait photo is always cropped |
+| `hidden_apps` | two (not listed in the file) | A list of package names to leave off Home. Without it `com.mitv.gallery` and `com.cltv.hybrid` (live TV, which the Inputs menu opens) are left off |
+| `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen and bends a picture that is not 16:9; any other value crops it instead. A portrait photo is always cropped, and a picture more than 4 times as long as it is high (or the other way round) is skipped |
 | `wallpaper_true_color` | not set (off) | `true` shows wallpapers in full colour: no banding in dark skies, about twice the memory per picture |
 | `wallpaper_mode` | `true` | `false` keeps the rows on screen instead of fading to the picture after 5 s |
 | `reduced_motion` | not set (off) | `true` drops the zoom, the shine, the page slide and the long cross-fade |

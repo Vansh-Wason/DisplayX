@@ -45,7 +45,7 @@ Untested elsewhere. Say so to the person, and screenshot after installing (below
    on-screen "Allow debugging?" box instead. A photo folder with no jpg, png or webp stops the run before anything is installed.
    The TV keeps all photos in one folder: a photo whose file name is already there, or was used by another photo in the same run, is left
    out and named, never written over; one that fails to copy is named at the end and the rest of the install goes on.
-   Remove it again with `-Uninstall` (`UNINSTALL=1`); that leaves the copied photos, the TV's accessibility switch on, the TV's own Home
+   Remove it again with `-Uninstall` (`UNINSTALL=1`). If the TV's own Home was switched off it is switched on again first, and with no other Home nothing is removed. It leaves the copied photos, the TV's accessibility switch on, the TV's own Home
    app enabled and the computer's debugging pairing. It grants the photo and
    TV-listings permissions, turns on the Home-key accessibility helper and grants notification access (used only to restart that helper), pushes
    `theme/config.json`, makes this Home the default, and keeps every other accessibility service on the list. On
@@ -57,7 +57,7 @@ Untested elsewhere. Say so to the person, and screenshot after installing (below
 
 ## Publishing a release (maintainer)
 
-Upload the build to the GitHub release as `displayx.apk`, whatever the file is called on disk (`apk/displayx-1.4.apk` here), and
+Upload the build to the GitHub release as `displayx.apk`, whatever the file is called on disk (`apk/displayx-1.4.1.apk` here), and
 put its SHA-256 in the release notes (`sha256sum displayx.apk`, or `Get-FileHash displayx.apk` on Windows). Both installers fetch
 `releases/latest/download/displayx.apk`: under any other name they get a 404, and a computer that installed before falls back to
 its saved, older copy.
@@ -73,7 +73,7 @@ Change these in `theme/config.json`, then run the installer again:
 | `text_shadows` | true | Big soft shadows under the clock and greeting. Some MediaTek GPUs draw them as a grey box: false leaves a short light shadow |
 | `software_shadows` | false | Draws shadowed text in software, for a GPU that draws every wider text shadow as a dark box (seen on one TCL chip) |
 | `dock_apps` | unset | The apps row's order: a list of package names; the rest follow from A to Z |
-| `hidden_apps` | unset | A list of package names to leave off Home |
+| `hidden_apps` | unset | A list of package names to leave off Home. Unset leaves off `com.mitv.gallery` and `com.cltv.hybrid` |
 | `reduced_motion` | false | No zoom, shine, page slide or long cross-fade |
 | `wallpaper_true_color` | false | Wallpapers decoded in full colour: no banding, about twice the memory per picture |
 | `liquid_glass` | true | Glass top bar and the moving glass focus |
@@ -95,8 +95,8 @@ shipped theme sets three of those all the same.
 | `watch_apps` | Home | every app | A list of package names: Continue watching shows only their rows |
 | `gtv_plain_tiles` | Home | false | No zoom or shine inside a tile, for TVs short of memory |
 | `gtv_app_colour` | Home | false | A gradient in the focused app's colour, with no wallpapers |
-| `keep_location_off` | Home | false | Switches the TV's Location off each time Home opens. The owner's choice only (see Don't) |
-| `animator_scale_percent` | both | 0 | Sets the TV's animation speed (0 to 100 percent) again at every start, for firmware that resets it; 0 leaves it alone |
+| `keep_location_off` | Home | false | Switches the TV's Location off each time Home opens. The owner's choice only (see Don't). Needs `adb shell pm grant <app id> android.permission.WRITE_SECURE_SETTINGS`, which the installer does not give |
+| `animator_scale_percent` | both | 0 | Sets the TV's animation speed (0 to 100 percent) again at every start, for firmware that resets it; 0 leaves it alone. Needs `WRITE_SECURE_SETTINGS` as above |
 | `edge_fade` | Base | 0 (shipped: 140) | Width in dp (0 to 400) of the fade at both ends of a single row |
 | `hero_name_size` | Base | 0 (shipped: 44) | The top shelf's app name in sp (0 to 96); 0 keeps the built-in size |
 | `hero_drop` | Base | 0 (shipped: 10) | dp (0 to 80) the top shelf's name sits lower |

@@ -21,6 +21,7 @@ TV="${1:-}"
 [ -n "$TV" ] || { echo "Usage: bash install.sh <address shown under Wireless debugging, e.g. 192.168.1.50:41234>"; exit 1; }
 case "$TV" in *:*) ;; *) TV="$TV:5555" ;; esac   # no port given: the fixed one of Android TV 8 to 10
 # The questions are asked on the terminal itself, so without one the answers have to come ahead.
+if [ "${UNINSTALL:-}" = 1 ] && ! { : < /dev/tty; } 2> /dev/null; then QUIET=1; fi   # removing asks nothing
 if [ "${QUIET:-}" != 1 ] && ! { : < /dev/tty; } 2> /dev/null; then
     echo 'No terminal to ask on: set QUIET=1 (answers ahead, if any: WALLPAPERS= NAME= WEATHER= UPDATE_NOTICE= PAIR_AT= PAIR_CODE=) and run this again.'; exit 1
 fi
@@ -113,12 +114,41 @@ services() {
     printf '%s\n' "$raw" | tr ':' '\n' | grep -v -e '^null$' -e '^$' -e "^$helper\$" | paste -sd: - || true
 }
 
+# What the TV's DisplayX is set to, on one line; nothing where it has none yet. Fails when the TV did not answer.
+old_settings() {
+    local raw
+    raw="$(sh_tv "cat $dir/config.json 2>/dev/null; echo; echo displayx-end" < /dev/null | tr -d '\r' | tr '\n' ' ')" || true
+    case "$raw" in *displayx-end*) printf '%s' "${raw%displayx-end*}" ;; *) return 1 ;; esac
+}
+# Whether the TV has a Home switched on besides DisplayX. Android's own stand-ins (a blank FallbackHome, the setup wizard) are not one.
+other_home() {
+    local raw
+    raw="$(sh_tv 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' < /dev/null | tr -d '\r')" || true
+    case "$raw" in */*) ;; *) echo 'The TV did not say which Homes it has, so nothing was removed. Run this again.'; exit 1 ;; esac
+    printf '%s\n' "$raw" | sed 's/^ *//' | grep -E '^[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+$' | grep -vE 'FallbackHome$|setupwraith/' | grep -v "^$PKG/" > /dev/null
+}
+# Before DisplayX goes: a TV whose own Home was switched off would be left with none. That Home is switched on again, or nothing is removed.
+keep_a_home() {
+    local own off
+    other_home && return
+    off="$(sh_tv 'pm list packages -d' < /dev/null | tr -d '\r' | sed 's/^package://')" || true
+    for own in "$(printf '%s' "$1" | sed -nE 's/.*"stock_home_redirect"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_.]+)".*/\1/p')" \
+        com.google.android.apps.tv.launcherx com.google.android.tvlauncher com.google.android.leanbacklauncher com.mitv.tvhome; do
+        [ -n "$own" ] && printf '%s\n' "$off" | grep -qxF "$own" || continue
+        sh_tv "pm enable $own" > /dev/null 2>&1 < /dev/null || true
+        if other_home; then echo "  The TV's own Home ($own) was switched off: it is on again."; return; fi
+    done
+    echo "DisplayX is the only Home switched on, and without it this TV would have none, so nothing was removed. Switch another Home on first: 'adb shell pm list packages -d' lists what is off, 'adb shell pm enable <package>' switches it on. Then run this again."
+    exit 1
+}
+
 if [ "${UNINSTALL:-}" = 1 ]; then
     step 'Removing DisplayX'
+    keep_a_home "$(old_settings || true)"
     # Android drops our helper from the list by itself; this only makes sure, and keeps the others.
     if others="$(services)"; then sh_tv "settings put secure enabled_accessibility_services '$others'"; fi
     said="$("$ADB" -s "$TV" uninstall "$PKG" 2>&1)" || { echo "The TV did not remove it (is DisplayX installed?): $(reason "$said")"; exit 1; }
-    printf '\n\033[32mRemoved. Your previous Home is back; its settings and the Home-button helper went with it.\033[0m\n'
+    printf '\n\033[32mRemoved. The TV has its own Home back; the DisplayX settings and the Home-button helper are gone.\033[0m\n'
     echo "Still on the TV, all harmless: the photos in Pictures/TV_Wallpapers; the TV's accessibility switch, left on; the TV's own Home app, left enabled if the installer enabled it; this computer in the TV's list of paired debugging devices."
     echo 'When you are finished, turn debugging off on the TV.'
     exit 0
@@ -126,7 +156,8 @@ fi
 
 # What a TV that already has DisplayX is set to, so that running this again changes nothing you do not change here.
 # The three answers are kept as the TV has them, quotes and all, so nothing is decoded and encoded again.
-old="$(sh_tv "cat $dir/config.json 2>/dev/null" < /dev/null | tr -d '\r' | tr '\n' ' ' || true)"
+old="$(old_settings)" || { sleep 2; old="$(old_settings)"; } || {
+    echo 'The TV did not answer when asked for its settings, and going on would lose them. Nothing was changed: run this again.'; exit 1; }
 plain() { local v="${1#\"}"; printf '%s' "${v%\"}"; }   # for showing one: without its outer quotes
 old_val() { printf '%s\n' "$old" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*("([^"\\]|\\.)*").*/\1/p'; }
 on_tv="$(sh_tv "ls /sdcard/Pictures/TV_Wallpapers 2>/dev/null | grep -ciE '\.(jpe?g|png|webp)\$'" < /dev/null | tr -dc '0-9' || true)"
@@ -251,8 +282,10 @@ said="$("$ADB" -s "$TV" install -r "$(loc "$APK")" 2>&1)" || {
     case "$said" in *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
         # Signed with another key than the copy on the TV: Android will not update in place. Its answers were read above; photos stay.
         warn '  This DisplayX is signed with a different key than the one on the TV, so the old copy is removed first. Your photos and answers are kept.'
+        keep_a_home "$old"
         "$ADB" -s "$TV" uninstall "$PKG" > /dev/null 2>&1 < /dev/null || true
-        said="$("$ADB" -s "$TV" install -r "$(loc "$APK")" 2>&1)" ;;
+        said="$("$ADB" -s "$TV" install -r "$(loc "$APK")" 2>&1)" || {
+            echo "The old copy is off the TV, but the TV refused the new one: $(reason "$said"). The TV's own Home and your photos are there. Run this again; it will ask for your name, weather and update notes again."; exit 1; } ;;
     *) false ;; esac
 } || { echo "The TV refused the install: $(reason "$said")"; exit 1; }
 sh_tv "pm grant $PKG android.permission.READ_TV_LISTINGS; pm grant $PKG android.permission.READ_MEDIA_IMAGES 2>/dev/null; pm grant $PKG android.permission.READ_EXTERNAL_STORAGE 2>/dev/null; true"
@@ -323,6 +356,9 @@ redirect="$(plain "$(theme_members | sed -nE 's/^"stock_home_redirect"[[:space:]
 case "$redirect" in null|false) redirect="" ;; esac
 if [ -z "$redirect" ] && [ -n "$stock" ] && [ "$stock" != "$PKG" ] && [ "$stock" != android ]; then
     redirect="$stock"; answers="$answers\"stock_home_redirect\": $(json_str "$stock")$nl"
+elif [ -z "$redirect" ]; then   # DisplayX answers now: the one found before stays
+    redirect="$(plain "$(old_val stock_home_redirect)")"
+    case "$redirect" in ''|*[!A-Za-z0-9_.]*) redirect="" ;; *) answers="$answers\"stock_home_redirect\": \"$redirect\"$nl" ;; esac
 fi
 tmp="$(mktemp)"
 # One object: the answers, then the theme's own keys. A key given twice is written once, the first time, so an answer
@@ -338,7 +374,10 @@ done
 if [ -n "$lost" ]; then echo "Set on the TV before, not carried over:$lost. To keep one, add it to theme/config.json and run this again."; fi
 "$ADB" -s "$TV" push "$(loc "$tmp")" /data/local/tmp/dx.json > /dev/null 2>&1 || { echo 'Could not copy the theme to the TV.'; exit 1; }
 rm -f "$tmp"
-sh_tv "mkdir -p $dir; cp /data/local/tmp/dx.json $dir/config.json; printf '%s' '$(date +%s)$RANDOM' > $dir/theme_revision; rm -f /data/local/tmp/dx.json"
+# Through the app itself, for a TV that keeps adb out of the app's folder; else copied there. Then the app is asked to read it back.
+at="content://$PKG.theme/config.json"; back="content read --uri $at 2>/dev/null | cmp -s - /data/local/tmp/dx.json"
+took="$(sh_tv "mkdir -p $dir 2>/dev/null; content write --uri $at < /data/local/tmp/dx.json 2>/dev/null; $back || cp /data/local/tmp/dx.json $dir/config.json 2>/dev/null; $back && echo theme-ok" < /dev/null || true)"
+sh_tv "printf '%s' '$(date +%s)$RANDOM' > $dir/theme_revision 2>/dev/null; rm -f /data/local/tmp/dx.json"
 sh_tv "am force-stop $PKG"
 
 # 8. The Home key helper, keeping every other accessibility service (TalkBack and others) as it was.
@@ -353,6 +392,7 @@ sh_tv 'am start -a android.settings.SETTINGS' > /dev/null 2>&1 || true
 sleep 3
 sh_tv 'input keyevent KEYCODE_HOME'
 sleep 5
+case "$took" in *theme-ok*) ;; *) echo "DisplayX is installed, but this TV did not take its theme, so it shows a plain Home. Run this again; if it stays plain, tell us your TV's model: https://github.com/$REPO/issues"; exit 1 ;; esac
 if sh_tv 'dumpsys activity activities' | grep -E 'topResumedActivity|mResumedActivity' | head -n 1 | grep -q "$PKG"; then
     printf '\n\033[32mDone. DisplayX is your Home.\033[0m\n'
 else
