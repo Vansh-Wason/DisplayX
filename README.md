@@ -137,6 +137,7 @@ Android wants every app signed, so releases carry one key and your own build car
 |---|---|---|
 | `dock_apps` | not set | The order of the apps row: a list of package names, such as `["com.netflix.ninja", "com.google.android.youtube.tv"]`. The rest follow from A to Z |
 | `hidden_apps` | two (not listed in the file) | A list of package names to leave off Home. Without it `com.mitv.gallery` and `com.cltv.hybrid` (live TV, which the Inputs menu opens) are left off |
+| `app_icon_shape` | `"banner"` | The apps row on Home: `"banner"` shows the same rounded banners as the Apps page; `"circle"` (or no key) shows round icons |
 | `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen and bends a picture that is not 16:9; any other value crops it instead. A portrait photo is always cropped, and a picture more than 4 times as long as it is high (or the other way round) is skipped |
 | `wallpaper_true_color` | not set (off) | `true` shows wallpapers in full colour: no banding in dark skies, about twice the memory per picture |
 | `wallpaper_mode` | `true` | `false` keeps the rows on screen instead of fading to the picture after 5 s |

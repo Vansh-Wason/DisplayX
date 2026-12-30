@@ -4020,7 +4020,7 @@ index dcae93ad..2d132f45 100644
          } catch (Exception | OutOfMemoryError failure) {
              return null;
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/Config.java b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-index eaccada9..d70a23af 100644
+index eaccada9..3af64c09 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 @@ -14,7 +14,6 @@ import org.json.JSONObject;
@@ -4039,7 +4039,7 @@ index eaccada9..d70a23af 100644
  
  /**
   * The launcher's settings: the values in res/values/config.xml, with an optional overlay read from
-@@ -209,6 +209,79 @@ final class Config {
+@@ -209,6 +209,81 @@ final class Config {
      final List<RaceWeekend.Race> raceCalendar;
      /** Cinematic top shelf (config.xml, cinematic_home): the focused dock app's artwork behind a larger shelf. */
      final boolean cinematicHome;
@@ -4107,6 +4107,8 @@ index eaccada9..d70a23af 100644
 +    int ambientStrength = 100;
 +    /** gtv_home leaves out the zoom and shine inside a tile, for TVs short of memory (theme key gtv_plain_tiles). */
 +    boolean gtvPlainTiles;
++    /** gtv_home's apps row shows the Apps page's banners instead of round icons (app_icon_shape: "banner"). */
++    boolean gtvAppBanners;
 +    /** Menus that open on landing on the Inputs and Wi-Fi buttons (theme key hover_menus; see HoverMenu). */
 +    boolean hoverMenus;
 +    /** The highlighted tile glows in its own colour (theme key tile_glow; see TileGlow). */
@@ -4119,7 +4121,7 @@ index eaccada9..d70a23af 100644
      /** The glow in the focused app's colour behind the dock (config.xml, ambient_glow); false keeps the background plain. */
      final boolean ambientGlow;
      /** The focus highlight in the focused app's colour on every tile (config.xml, app_glow), as cinematic_home does for the dock. */
-@@ -410,7 +483,17 @@ final class Config {
+@@ -410,7 +485,17 @@ final class Config {
  
      /** The folder the theme tools push into; null when external storage is unavailable. */
      static File dir(Context ctx) {
@@ -4138,7 +4140,7 @@ index eaccada9..d70a23af 100644
      }
  
      static Config load(Context ctx) {
-@@ -674,7 +757,7 @@ final class Config {
+@@ -674,7 +759,7 @@ final class Config {
          Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                  string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
  
@@ -4147,7 +4149,7 @@ index eaccada9..d70a23af 100644
                  packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                  Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
                  openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
-@@ -689,6 +772,40 @@ final class Config {
+@@ -689,6 +774,41 @@ final class Config {
                  Math.max(0, Math.min(90, clockWallpaperDim)), clockGlow, glassStyle, singleRow && dockRow, dockBandAll, lunar, lunarOffset,
                  dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly,
                  Math.max(0, Math.min(600, openOnStartNetworkWait)), iconOnlyVpn);
@@ -4180,6 +4182,7 @@ index eaccada9..d70a23af 100644
 +        cfg.wallpaperTextColour = json != null && bool(json, "wallpaper_text_colour", false);
 +        cfg.ambientStrength = json == null ? 100 : integer(json, "ambient_strength", 100, 10, 100);
 +        cfg.gtvPlainTiles = json != null && bool(json, "gtv_plain_tiles", false);
++        cfg.gtvAppBanners = json != null && "banner".equals(json.optString("app_icon_shape"));
 +        cfg.hoverMenus = json != null && bool(json, "hover_menus", false);
 +        cfg.tileGlow = json != null && bool(json, "tile_glow", false);
 +        if (json != null) cfg.watchApps = stringList(json, "watch_apps", cfg.watchApps);
@@ -4188,7 +4191,7 @@ index eaccada9..d70a23af 100644
      }
  
      /**
-@@ -776,7 +893,7 @@ final class Config {
+@@ -776,7 +896,7 @@ final class Config {
          } else {
              try (FileOutputStream out = new FileOutputStream(copy)) {
                  out.write(json.toString().getBytes(StandardCharsets.UTF_8));
@@ -4197,7 +4200,7 @@ index eaccada9..d70a23af 100644
                  Log.w(TAG, "could not keep a copy of " + file + ": " + e.getMessage());
              }
          }
-@@ -796,7 +913,7 @@ final class Config {
+@@ -796,7 +916,7 @@ final class Config {
              String text = new String(buf, 0, n, StandardCharsets.UTF_8);
              if (text.startsWith("\uFEFF")) text = text.substring(1);   // Windows editors add a BOM
              return new JSONObject(text);
@@ -4377,10 +4380,10 @@ index 00000000..74135eee
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
 new file mode 100644
-index 00000000..66a336c3
+index 00000000..1d39f2b7
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
-@@ -0,0 +1,2080 @@
+@@ -0,0 +1,2091 @@
 +package com.gathin.tvhome;
 +
 +import android.animation.ArgbEvaluator;
@@ -4979,13 +4982,22 @@ index 00000000..66a336c3
 +        fade(apps, appsLabel, appScroll);
 +        if (apps != appsFull) {
 +            appsFull = apps;
-+            int size = apps ? dp(APP_DP) : appSmall();
-+            for (int i = 0; i < appRow.getChildCount(); i++) resize(appRow.getChildAt(i), size, size);
++            int w = appWidth(), h = appHeight();
++            for (int i = 0; i < appRow.getChildCount(); i++) resize(appRow.getChildAt(i), w, h);
 +        }
 +    }
 +
-+    private int appSmall() {
-+        return Math.round(dp(APP_DP) * 0.75f);
++    /** app_icon_shape "banner": the Apps page's size; otherwise a round icon. Smaller while the row has no focus. */
++    private int appWidth() {
++        return appSize(cfg.gtvAppBanners ? 129 : APP_DP);
++    }
++
++    private int appHeight() {
++        return appSize(cfg.gtvAppBanners ? 73 : APP_DP);
++    }
++
++    private int appSize(int fullDp) {
++        return appsFull ? dp(fullDp) : Math.round(dp(fullDp) * 0.75f);
 +    }
 +
 +    /** Animates a tile's laid-out size, so its row makes room instead of the tile overlapping its neighbours. */
@@ -6426,12 +6438,11 @@ index 00000000..66a336c3
 +        return card;
 +    }
 +
++    /** A round icon, or with app_icon_shape "banner" the same banner, corners and focus zoom as gridTile. */
 +    private View appTile(AppIcon app, int index) {
-+        int size = appsFull ? dp(APP_DP) : appSmall();
 +        FrameLayout circle = new FrameLayout(act);
-+        GradientDrawable base = new GradientDrawable();
-+        base.setShape(GradientDrawable.OVAL);
-+        base.setColor(0xFF2B2B2B);
++        GradientDrawable base = round(0xFF2B2B2B, dp(10));
++        if (!cfg.gtvAppBanners) base.setShape(GradientDrawable.OVAL);
 +        circle.setBackground(base);
 +        circle.setClipToOutline(true);
 +        circle.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
@@ -6439,13 +6450,16 @@ index 00000000..66a336c3
 +        circle.setContentDescription(app.label);
 +        circle.setTag(app.accent);
 +        ImageView image = new ImageView(act);
-+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-+        if (app.art != null) image.setImageBitmap(app.art);
++        boolean wide = cfg.gtvAppBanners && app.banner != null;
++        boolean inset = cfg.gtvAppBanners && !wide;
++        image.setScaleType(inset ? ImageView.ScaleType.CENTER_INSIDE : ImageView.ScaleType.CENTER_CROP);
++        image.setImageBitmap(wide ? app.banner : app.art);
++        if (inset) image.setPadding(dp(16), dp(8), dp(16), dp(8));
 +        circle.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-+        View shine = addShine(circle, app.art, app.accent);
++        View shine = addShine(circle, wide ? app.banner : app.art, app.accent);
 +        circle.setOnFocusChangeListener((v, focused) -> {
 +            insideMotion(v, image, shine, focused);
-+            float scale = focused ? 1.08f : 1f;
++            float scale = !focused ? 1f : cfg.gtvAppBanners ? 1.06f : 1.08f;
 +            v.animate().scaleX(scale).scaleY(scale).setDuration(calm ? 0 : 140).start();
 +            if (focused && !settling && !rebuilding) lastKey = "app:" + app.pkg;
 +            if (focused) {
@@ -6455,7 +6469,7 @@ index 00000000..66a336c3
 +        });
 +        circle.setOnKeyListener(this::tileKey);
 +        circle.setOnClickListener(v -> openApp(app));
-+        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(size, size);
++        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(appWidth(), appHeight());
 +        if (index > 0) outer.leftMargin = dp(15);
 +        circle.setLayoutParams(outer);
 +        return circle;
