@@ -78,7 +78,7 @@ Change these in `theme/config.json`, then run the installer again:
 | `wallpaper_true_color` | false | Wallpapers decoded in full colour: no banding, about twice the memory per picture |
 | `liquid_glass` | true | Glass top bar and the moving glass focus |
 | `wallpaper_mode` | true | After 5 s idle only the wallpaper, clock and greeting stay; the next key only wakes. Dark pictures (under a quarter brightness) play first, then the rest, shuffled inside each group; picked by brightness, no setup |
-| `app_icon_shape` | `"banner"` | Home's apps row: `"banner"` shows the Apps page's rounded banners; `"circle"`, anything else or no key shows round icons |
+| `app_icon_shape` | `"circle"` | Home's apps row: `"banner"` shows the Apps page's rounded banners; `"circle"`, anything else or no key shows round icons |
 | `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen; anything else crops. A portrait photo is always cropped, and one longer than 4:1 is skipped |
 | `tile_glow_ring` | false | A white ring off the focused tile, besides its glow. On if the key is removed; never drawn while `liquid_glass` is on |
 | `weather_location` | unset | `"lat,lon"`: weather in the greeting from open-meteo.com. Unset means no weather call; Continue watching posters are still fetched |
