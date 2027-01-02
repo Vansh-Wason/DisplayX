@@ -16,11 +16,11 @@
 
 ◆ **Frosted glass clock.** Your wallpaper shows through the digits, which stay readable on any picture.
 
-<p align="center"><img src="docs/clock.jpg" width="600" alt="The glass clock on a real TV"></p>
+<p align="center"><img src="docs/glass-clock.jpg" width="900" alt="The glass clock over city lights from space, on a real TV: Good morning. Big plans?"></p>
 
 ◆ **Continue watching.** Resume your shows in one press. The focused one grows, the rest step back.
 
-<p align="center"><img src="docs/continue.jpg" width="640" alt="Continue watching on a real TV, one tile grown, posters blurred"></p>
+<p align="center"><img src="docs/home.jpg" width="900" alt="Home on a real TV: Continue watching with one tile grown, posters blurred, and the apps row below"></p>
 
 ◆ **Menus on frosted glass.** Wi-Fi and inputs open right on Home; the gear opens your TV's own Settings.
 
@@ -30,11 +30,13 @@
 the next press just wakes it (play, pause and the other media keys still go to what is playing). Five dark NASA photos come
 with it; add your own or use only those.
 
-<p align="center"><img src="docs/scenes.jpg" width="600" alt="Wallpaper mode on a real TV"></p>
+<p align="center"><img src="docs/wallpaper-mode.jpg" width="900" alt="Wallpaper mode on a real TV: only the aurora, the time and the greeting"></p>
+
+<p align="center"><img src="docs/wake.gif" width="800" alt="Wallpaper mode wakes into Home, and the glass focus moves along the apps row"></p>
 
 ◆ **Light.** 64 MB against Google TV home's ~176 MB. No ads, no tracking, no account.
 
-<sub>Real TCL Google TV, except the glass motion (Google TV emulator). Posters blurred on purpose.</sub>
+<sub>Real TCL Google TV. Posters blurred on purpose. The wake-up animation joins still captures with a recording of the apps row.</sub>
 
 ## ▸ Install in one command
 
