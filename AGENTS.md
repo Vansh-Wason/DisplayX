@@ -57,7 +57,7 @@ Untested elsewhere. Say so to the person, and screenshot after installing (below
 
 ## Publishing a release (maintainer)
 
-Upload the build to the GitHub release as `displayx.apk`, whatever the file is called on disk (`apk/displayx-1.5.apk` here), and
+Upload the build to the GitHub release as `displayx.apk`, whatever the file is called on disk (`apk/displayx-1.5.1.apk` here), and
 put its SHA-256 in the release notes (`sha256sum displayx.apk`, or `Get-FileHash displayx.apk` on Windows). Both installers fetch
 `releases/latest/download/displayx.apk`: under any other name they get a 404, and a computer that installed before falls back to
 its saved, older copy.
@@ -77,7 +77,7 @@ Change these in `theme/config.json`, then run the installer again:
 | `reduced_motion` | false | No zoom, shine, page slide or long cross-fade |
 | `wallpaper_true_color` | false | Wallpapers decoded in full colour: no banding, about twice the memory per picture |
 | `liquid_glass` | true | Glass top bar and the moving glass focus |
-| `wallpaper_mode` | true | After 5 s idle only the wallpaper, clock and greeting stay; the next key only wakes. With Smart wallpapers on (DisplayX settings on the TV, off as shipped) dark pictures (under a quarter brightness) play first, then the rest, shuffled inside each group; off, all are shuffled and none is measured; picked by brightness, no setup |
+| `wallpaper_mode` | true | After 5 s idle only the wallpaper, clock and greeting stay; the next key only wakes. With Smart wallpapers on (DisplayX settings on the TV, off as shipped) dark pictures (under a quarter brightness) play first each time the mode starts, then the rest, shuffled inside each group; off, all are shuffled and none is measured; picked by brightness, no setup |
 | `app_icon_shape` | `"circle"` | Home's apps row: `"banner"` shows the Apps page's rounded banners; `"circle"`, anything else or no key shows round icons. A choice made in DisplayX settings on the TV wins |
 | `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen; anything else crops. A portrait photo is always cropped, and one longer than 4:1 is skipped |
 | `tile_glow_ring` | false | A white ring off the focused tile, besides its glow. On if the key is removed; never drawn while `liquid_glass` is on |

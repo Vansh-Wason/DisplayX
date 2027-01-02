@@ -4709,10 +4709,10 @@ index 00000000..74135eee
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
 new file mode 100644
-index 00000000..827809a2
+index 00000000..f75f6ded
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
-@@ -0,0 +1,2310 @@
+@@ -0,0 +1,2348 @@
 +package com.gathin.tvhome;
 +
 +import android.animation.ArgbEvaluator;
@@ -5002,6 +5002,8 @@ index 00000000..827809a2
 +    private boolean settling = true;
 +    private boolean rebuilding;             // a row is being emptied and filled: focus passing through other views means nothing
 +    private int appsGen;                    // counts appsChanged(): a refresh begun before the last one must not write its list back
++    private final Map<Long, Integer> darkRound = new HashMap<>();   // worker thread only: shown since wallpaper mode began
++    private boolean startDark;              // wallpaper mode has just begun: a bright picture makes way for a dark one now
 +    private long wallDate;                  // worker thread only: wallShown's date, so one picture replaced under its name is seen
 +    private final Map<View, ValueAnimator> growing = new HashMap<>();
 +    private String lastKey;                 // the tile focus was moved to: "app:", "grid:" or "watch:" and its key
@@ -5023,6 +5025,8 @@ index 00000000..827809a2
 +            if (!running) return;
 +            boolean darkFirst = quiet && cfg.darkFirst;
 +            boolean first = wallFront.getDrawable() == null;
++            boolean starting = startDark && !first;
++            startDark = false;
 +            worker.execute(() -> {
 +                // At start-up the TV is too busy to find and decode a 4K picture quickly: show the small copy of
 +                // the last one first, and the slideshow carries on from it as usual.
@@ -5033,8 +5037,8 @@ index 00000000..827809a2
 +                if (next != null && (WallpaperShape.skipped(next.getWidth(), next.getHeight())
 +                        || cfg.wallpaperStretch && WallpaperShape.cropped(next.getWidth(), next.getHeight()))) next = null;
 +                boolean cached = next != null;
-+                if (!cached) next = nextWallpaper(darkFirst);
-+                if (next == null && sameWall) return;   // one picture only: no decoding and fading it onto itself every 30 s
++                if (!cached) next = nextWallpaper(darkFirst, starting);
++                if (next == null && sameWall) return;   // one picture only, or a dark one already up: no fading it onto itself
 +                if (next == null) {
 +                    boolean emptied = wallEmpty;
 +                    if (emptied) lastWallFile().delete();   // or the removed picture comes back at every start
@@ -5693,7 +5697,23 @@ index 00000000..827809a2
 +        }
 +    }
 +
++    private static final long LINE_MS = 150_000;
++
++    /** The greeting changes while Home stays open, in wallpaper mode too. */
++    private final Runnable nextLine = new Runnable() {
++        @Override public void run() {
++            if (!running) return;
++            main.postDelayed(this, LINE_MS);   // newWelcome starts the wait again; this covers a fade cut short by a key
++            welcome.animate().alpha(0f).setDuration(calm ? 0 : 400).withEndAction(() -> {
++                newWelcome();
++                welcome.animate().alpha(quiet ? 0.85f : 1f).setDuration(calm ? 0 : 400).start();
++            }).start();
++        }
++    };
++
 +    private void newWelcome() {
++        main.removeCallbacks(nextLine);
++        if (running) main.postDelayed(nextLine, LINE_MS);
 +        welcomeFor = welcomeKey();
 +        String update = cfg.updateRepo.isEmpty() ? null : UpdateNotice.available(act);
 +        if (update != null && random.nextInt(3) == 0) {   // now and then, not every time
@@ -5722,7 +5742,8 @@ index 00000000..827809a2
 +        // Not one of the last few shown: small pools (weather) repeated within a day.
 +        List<String> fresh = new ArrayList<>();
 +        for (String l : from) if (!RECENT.contains(l)) fresh.add(l);
-+        String line = fresh.isEmpty() ? from[random.nextInt(from.length)] : fresh.get(random.nextInt(fresh.size()));
++        if (fresh.isEmpty()) for (String l : WELCOME) if (!RECENT.contains(l)) fresh.add(l);   // a short weather list is used up
++        String line = fresh.get(random.nextInt(fresh.size()));
 +        RECENT.addLast(line);
 +        while (RECENT.size() > RECENT_SIZE) RECENT.removeFirst();
 +        if (name.isEmpty()) line = line.replace(", %1$s", "").replace(", %s", "");
@@ -5928,6 +5949,11 @@ index 00000000..827809a2
 +            return;
 +        }
 +        quiet = true;
++        if (cfg.darkFirst && !cfg.gtvAppColour) {
++            startDark = true;
++            main.removeCallbacks(nextWall);
++            nextWall.run();
++        }
 +        long ms = calm ? 0 : 900;
 +        for (View v : chrome()) if (v != null) v.animate().alpha(v == shade ? 0.35f : 0f).setDuration(ms).start();
 +        welcome.animate().alpha(0.85f).setDuration(ms).start();
@@ -6037,6 +6063,7 @@ index 00000000..827809a2
 +        running = false;
 +        main.removeCallbacks(retryArt);
 +        main.removeCallbacks(nextWall);
++        main.removeCallbacks(nextLine);
 +    }
 +
 +    void shutdown() {
@@ -6462,7 +6489,7 @@ index 00000000..827809a2
 +
 +    /** Off the main thread: the next picture from the folder, balanced by a saved count of how often each was shown
 +     *  (WallpaperBalance), so a Home restart on a low-memory TV doesn't start the shuffle over. */
-+    private Bitmap nextWallpaper(boolean darkFirst) {
++    private Bitmap nextWallpaper(boolean darkFirst, boolean starting) {
 +        List<Long> ids = new ArrayList<>();
 +        String[] columns = {MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_MODIFIED};
 +        Map<Long, Long> dates = new HashMap<>();
@@ -6495,16 +6522,27 @@ index 00000000..827809a2
 +        // The counts outlive Home being closed for memory, but start again from 0 when the TV itself restarts.
 +        long boot = System.currentTimeMillis() - SystemClock.elapsedRealtime();
 +        if (Math.abs(prefs.getLong("boot", 0) - boot) > 60_000) prefs.edit().clear().putLong("boot", boot).apply();
-+        Map<Long, Integer> counts = WallpaperBalance.load(prefs.getString("counts", ""));
++        // Counted apart: the dark pictures wallpaper mode favours would otherwise stay away from normal browsing.
++        String countsKey = darkFirst ? "counts_dark_first" : "counts";
++        Map<Long, Integer> counts = WallpaperBalance.load(prefs.getString(countsKey, ""));
 +        long last = prefs.getLong("last", -1);
 +        Set<Long> dark = darkFirst ? darkWallpapers(ids) : Collections.emptySet();
-+        for (long id : WallpaperBalance.order(ids, counts, last, random, dark)) {
++        if (starting) {
++            darkRound.clear();
++            if (dark.contains(last)) {
++                darkRound.put(last, 1);
++                sameWall = true;
++                return null;
++            }
++        }
++        for (long id : WallpaperBalance.order(ids, counts, last, random, dark, darkFirst ? darkRound : Collections.emptyMap())) {
 +            Bitmap b = decodeWallpaper(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id));
 +            if (b == null) {
 +                badWalls.add(id);
 +                continue;
 +            }
-+            prefs.edit().putString("counts", WallpaperBalance.save(WallpaperBalance.shown(ids, counts, id)))
++            if (darkFirst) darkRound.merge(id, 1, Integer::sum);
++            prefs.edit().putString(countsKey, WallpaperBalance.save(WallpaperBalance.shown(ids, counts, id)))
 +                    .putLong("last", id).apply();
 +            wallShown = id;
 +            wallDate = dates.get(id);
@@ -7066,7 +7104,7 @@ index 5f0c136e..78d27937 100644
                  } catch (ActivityNotFoundException | SecurityException unavailable) {
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/HomeWeather.java b/launcher/app/src/main/java/com/gathin/tvhome/HomeWeather.java
 new file mode 100644
-index 00000000..a7b5f52a
+index 00000000..2b7e7afe
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/HomeWeather.java
 @@ -0,0 +1,108 @@
@@ -7097,7 +7135,7 @@ index 00000000..a7b5f52a
 +    final int temp, code;
 +    final boolean day;
 +
-+    private HomeWeather(int temp, int code, boolean day) {
++    HomeWeather(int temp, int code, boolean day) {
 +        this.temp = temp;
 +        this.code = code;
 +        this.day = day;
@@ -9327,10 +9365,10 @@ index 00000000..aae1226f
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java
 new file mode 100644
-index 00000000..ceaa8d48
+index 00000000..8b6e635c
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/WallpaperBalance.java
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,90 @@
 +package com.gathin.tvhome;
 +
 +import java.util.ArrayList;
@@ -9352,19 +9390,22 @@ index 00000000..ceaa8d48
 +
 +    /** The pictures in the order to try: least shown first, ties shuffled, the last one shown at the very end. */
 +    static List<Long> order(List<Long> ids, Map<Long, Integer> counts, long last, Random random) {
-+        return order(ids, counts, last, random, Collections.emptySet());
++        return order(ids, counts, last, random, Collections.emptySet(), Collections.emptyMap());
 +    }
 +
-+    /** As above, but among pictures shown equally often the {@code dark} ones come first: wallpaper mode plays every
-+     *  dark picture once, then the bright ones, then the dark ones again. */
-+    static List<Long> order(List<Long> ids, Map<Long, Integer> counts, long last, Random random, Set<Long> dark) {
++    /** As above, for wallpaper mode: every {@code dark} picture once, then the bright ones, then the dark ones again.
++     *  {@code round} is what was shown since the mode last started, so each start begins with the dark ones. */
++    static List<Long> order(List<Long> ids, Map<Long, Integer> counts, long last, Random random, Set<Long> dark,
++            Map<Long, Integer> round) {
 +        int floor = floor(ids, counts);
 +        List<Long> order = new ArrayList<>(ids);
 +        Collections.shuffle(order, random);
 +        // A stable sort keeps the shuffle among pictures with the same count.
 +        order.sort((a, b) -> {
-+            int byCount = Integer.compare(count(a, counts, floor), count(b, counts, floor));
-+            return byCount != 0 ? byCount : Boolean.compare(!dark.contains(a), !dark.contains(b));
++            int byRound = Integer.compare(round.getOrDefault(a, 0), round.getOrDefault(b, 0));
++            if (byRound != 0) return byRound;
++            int byDark = Boolean.compare(!dark.contains(a), !dark.contains(b));
++            return byDark != 0 ? byDark : Integer.compare(count(a, counts, floor), count(b, counts, floor));
 +        });
 +        if (order.size() > 1 && order.remove(Long.valueOf(last))) order.add(last);
 +        return order;
@@ -10157,10 +10198,10 @@ index 00000000..3856284a
 +}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java b/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java
 new file mode 100644
-index 00000000..5d0334b1
+index 00000000..c428a16c
 --- /dev/null
 +++ b/launcher/app/src/test/java/com/gathin/tvhome/GreetingNoRepeatTest.java
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,51 @@
 +package com.gathin.tvhome;
 +
 +import static org.junit.Assert.assertFalse;
@@ -10187,6 +10228,20 @@ index 00000000..5d0334b1
 +            seen.add(line);
 +        }
 +        assertTrue("only " + seen.size() + " different lines in 500", seen.size() > 80);
++    }
++
++    @Test
++    public void aShortWeatherListDoesNotRepeatEither() {
++        // A new line every 2.5 minutes through a whole stormy evening: that list has only 8.
++        HomeWeather storm = new HomeWeather(25, 95, false);
++        Random random = new Random(11);
++        ArrayDeque<String> last = new ArrayDeque<>();
++        for (int i = 0; i < 500; i++) {
++            String line = GtvHome.welcomeLine(storm, "Alex", random);
++            assertFalse("repeated within " + GtvHome.RECENT_SIZE + ": " + line, last.contains(line));
++            last.addLast(line);
++            if (last.size() > GtvHome.RECENT_SIZE) last.removeFirst();
++        }
 +    }
 +
 +    @Test
@@ -10499,10 +10554,10 @@ index 00000000..1aa26f98
 +}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java b/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java
 new file mode 100644
-index 00000000..93b8cb15
+index 00000000..1780b5f7
 --- /dev/null
 +++ b/launcher/app/src/test/java/com/gathin/tvhome/WallpaperBalanceTest.java
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,93 @@
 +package com.gathin.tvhome;
 +
 +import static org.junit.Assert.assertEquals;
@@ -10544,15 +10599,37 @@ index 00000000..93b8cb15
 +        java.util.Set<Long> dark = new java.util.HashSet<>(Arrays.asList(2L, 5L, 7L));
 +        Random random = new Random(7);
 +        Map<Long, Integer> counts = new HashMap<>();
++        Map<Long, Integer> round = new HashMap<>();
 +        long last = -1;
 +        StringBuilder kinds = new StringBuilder();
 +        for (int i = 0; i < 14; i++) {   // two full rounds
-+            long next = WallpaperBalance.order(SEVEN, counts, last, random, dark).get(0);
++            long next = WallpaperBalance.order(SEVEN, counts, last, random, dark, round).get(0);
 +            kinds.append(dark.contains(next) ? 'D' : 'B');
 +            counts = WallpaperBalance.shown(SEVEN, counts, next);
++            round.merge(next, 1, Integer::sum);
 +            last = next;
 +        }
 +        assertEquals("DDDBBBBDDDBBBB", kinds.toString());
++    }
++
++    @Test
++    public void everyStartOfWallpaperModeBeginsWithTheDarkPicturesAgain() {
++        java.util.Set<Long> dark = new java.util.HashSet<>(Arrays.asList(2L, 5L, 7L));
++        Random random = new Random(7);
++        Map<Long, Integer> counts = new HashMap<>();
++        long last = -1;
++        StringBuilder kinds = new StringBuilder();
++        for (int start = 0; start < 4; start++) {
++            Map<Long, Integer> round = new HashMap<>();   // woken by a key, then idle again
++            for (int i = 0; i < 2; i++) {
++                long next = WallpaperBalance.order(SEVEN, counts, last, random, dark, round).get(0);
++                kinds.append(dark.contains(next) ? 'D' : 'B');
++                counts = WallpaperBalance.shown(SEVEN, counts, next);
++                round.merge(next, 1, Integer::sum);
++                last = next;
++            }
++        }
++        assertEquals("DDDDDDDD", kinds.toString());
 +    }
 +
 +    @Test

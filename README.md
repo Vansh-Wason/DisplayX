@@ -31,7 +31,8 @@ app order (the icons wiggle while you move them), dark wallpapers first, and Con
 
 <p align="center"><img src="docs/settings.jpg" width="600" alt="DisplayX settings on a real TV: App icons, Reorder apps, Smart wallpapers, Continue watching"></p>
 
-◆ **Wallpaper mode.** After 5 s idle only the picture, the time and the greeting remain (dark pictures first, if you turn on Smart wallpapers);
+◆ **Wallpaper mode.** After 5 s idle only the picture, the time and the greeting remain (dark pictures first each time, if you turn on
+Smart wallpapers), with a new greeting every 2.5 minutes;
 the next press just wakes it (play, pause and the other media keys still go to what is playing). Five dark NASA photos come
 with it; add your own or use only those.
 
@@ -133,7 +134,7 @@ To have the installer compare it and stop if it differs, give it that value: `-S
 **Build from source**
 1. Get [cleanyourtv](https://github.com/Gathin23/cleanyourtv) at the commit the patch was made for: `git clone https://github.com/Gathin23/cleanyourtv`, `cd cleanyourtv`, `git checkout 718f98c9`.
 2. Apply the patch there: `git apply <DisplayX folder>/source/displayx.patch`.
-3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=18 -PlauncherVersionName=1.5 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
+3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=19 -PlauncherVersionName=1.5.1 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
 4. The APK is `launcher/app/build/outputs/apk/release/app-release.apk`. Give it to the installer: `-Apk <file>` on Windows, `APK=<file>` on macOS and Linux.
 
 Android wants every app signed, so releases carry one key and your own build carries yours; that is all it means, and anyone may build and change DisplayX. When the copy on the TV has another key, the installer removes it first and says so: your photos and answers stay.
