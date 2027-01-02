@@ -26,7 +26,12 @@
 
 <p align="center"><img src="docs/hover.jpg" width="600" alt="The Wi-Fi menu over the glass top bar, on a real TV"></p>
 
-◆ **Wallpaper mode.** After 5 s idle only the picture, the time and the greeting remain, dark pictures before bright ones;
+◆ **Settings on the TV.** Go up to the top bar and a DX icon slides out beside the gear: round icons or banners, your own
+app order (the icons wiggle while you move them), dark wallpapers first, and Continue watching on or off.
+
+<p align="center"><img src="docs/settings.jpg" width="600" alt="DisplayX settings on a real TV: App icons, Reorder apps, Smart wallpapers, Continue watching"></p>
+
+◆ **Wallpaper mode.** After 5 s idle only the picture, the time and the greeting remain (dark pictures first, if you turn on Smart wallpapers);
 the next press just wakes it (play, pause and the other media keys still go to what is playing). Five dark NASA photos come
 with it; add your own or use only those.
 
@@ -128,18 +133,18 @@ To have the installer compare it and stop if it differs, give it that value: `-S
 **Build from source**
 1. Get [cleanyourtv](https://github.com/Gathin23/cleanyourtv) at the commit the patch was made for: `git clone https://github.com/Gathin23/cleanyourtv`, `cd cleanyourtv`, `git checkout 718f98c9`.
 2. Apply the patch there: `git apply <DisplayX folder>/source/displayx.patch`.
-3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=17 -PlauncherVersionName=1.4.1 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
+3. `cd launcher`, then run `./gradlew assembleRelease -PlauncherApplicationId=tv.displayx.home -PlauncherAppLabel=DisplayX -PlauncherVersionCode=18 -PlauncherVersionName=1.5 -PlauncherDisplayX=true` (`gradlew.bat` on Windows). Without the version the build calls itself 3.2, and a TV that has a newer DisplayX refuses it; without `launcherDisplayX` it has cleanyourtv's icon and font.
 4. The APK is `launcher/app/build/outputs/apk/release/app-release.apk`. Give it to the installer: `-Apk <file>` on Windows, `APK=<file>` on macOS and Linux.
 
 Android wants every app signed, so releases carry one key and your own build carries yours; that is all it means, and anyone may build and change DisplayX. When the copy on the TV has another key, the installer removes it first and says so: your photos and answers stay.
 
-**Changing things later.** There is no settings screen on the TV. Edit `theme/config.json` in the DisplayX folder, then run the installer again; it keeps your name, weather and update choice. A mistyped key or a value of the wrong kind (`"true"` in quotes, a number out of range) is ignored without a message, so check the spelling.
+**Changing things later.** The DX icon beside the gear has the everyday settings; what you choose there stays through updates and wins over the file. For everything else, edit `theme/config.json` in the DisplayX folder, then run the installer again; it keeps your name, weather and update choice. A mistyped key or a value of the wrong kind (`"true"` in quotes, a number out of range) is ignored without a message, so check the spelling.
 
 | Key | As shipped | What it does |
 |---|---|---|
-| `dock_apps` | not set | The order of the apps row: a list of package names, such as `["com.netflix.ninja", "com.google.android.youtube.tv"]`. The rest follow from A to Z |
+| `dock_apps` | not set | The order of the apps row: a list of package names, such as `["com.netflix.ninja", "com.google.android.youtube.tv"]`. The rest follow from A to Z. An order made on the TV (Reorder apps) wins until you change this list |
 | `hidden_apps` | two (not listed in the file) | A list of package names to leave off Home. Without it `com.mitv.gallery` and `com.cltv.hybrid` (live TV, which the Inputs menu opens) are left off |
-| `app_icon_shape` | `"circle"` | The apps row on Home: `"banner"` shows the same rounded banners as the Apps page; `"circle"` (or no key) shows round icons |
+| `app_icon_shape` | `"circle"` | The apps row on Home: `"banner"` shows the same rounded banners as the Apps page; `"circle"` (or no key) shows round icons. A choice made on the TV wins |
 | `wallpaper_fit` | `"stretch"` | `"stretch"` fills the screen and bends a picture that is not 16:9; any other value crops it instead. A portrait photo is always cropped, and a picture more than 4 times as long as it is high (or the other way round) is skipped |
 | `wallpaper_true_color` | not set (off) | `true` shows wallpapers in full colour: no banding in dark skies, about twice the memory per picture |
 | `wallpaper_mode` | `true` | `false` keeps the rows on screen instead of fading to the picture after 5 s |
@@ -150,7 +155,7 @@ Android wants every app signed, so releases carry one key and your own build car
 
 [AGENTS.md](AGENTS.md) has the other DisplayX keys; the rest are cleanyourtv's (`themes/README.md` there).
 
-**Known limits.** DisplayX is in English only, laid out left to right. Nothing can be rearranged with the remote: see the table above.
+**Known limits.** DisplayX is in English only, laid out left to right. With the remote you can rearrange the apps, not the rows or the top bar.
 
 **Two Home-button helpers?** If another launcher's Home-button helper is on as well (cleanyourtv's own launcher has one), the two compete for the Home button. Turn one off on the TV: **Settings › System › Accessibility** (**Device Preferences › Accessibility** on older Android TV), pick that launcher's helper, **Off**.
 

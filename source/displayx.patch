@@ -4020,7 +4020,7 @@ index dcae93ad..2d132f45 100644
          } catch (Exception | OutOfMemoryError failure) {
              return null;
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/Config.java b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
-index eaccada9..3af64c09 100644
+index eaccada9..959fe6f6 100644
 --- a/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
 @@ -14,7 +14,6 @@ import org.json.JSONObject;
@@ -4039,7 +4039,18 @@ index eaccada9..3af64c09 100644
  
  /**
   * The launcher's settings: the values in res/values/config.xml, with an optional overlay read from
-@@ -209,6 +209,81 @@ final class Config {
+@@ -43,6 +43,10 @@ final class Config {
+     static final String ROWS_BELOW_DOCK_KEY = "rows_below_dock";
+     static final String WALLPAPER_CHOICE_KEY = "wallpaper_choice";
+     static final String DOCK_OPACITY_KEY = "dock_opacity";
++    // Chosen in DisplayX settings on the TV: unlike the choices above they outlive a theme push, which every update is.
++    static final String APP_ICON_SHAPE_KEY = "app_icon_shape";
++    static final String DARK_FIRST_KEY = "wallpaper_dark_first";
++    static final String CONTINUE_WATCHING_KEY = "continue_watching";
+     /**
+      * Counts the changes made in Launcher settings. Home remembers the count it was built with and rebuilds on
+      * resume when it differs, however the settings were left (see MainActivity#onResume).
+@@ -209,6 +213,85 @@ final class Config {
      final List<RaceWeekend.Race> raceCalendar;
      /** Cinematic top shelf (config.xml, cinematic_home): the focused dock app's artwork behind a larger shelf. */
      final boolean cinematicHome;
@@ -4109,6 +4120,10 @@ index eaccada9..3af64c09 100644
 +    boolean gtvPlainTiles;
 +    /** gtv_home's apps row shows the Apps page's banners instead of round icons (app_icon_shape: "banner"). */
 +    boolean gtvAppBanners;
++    /** Wallpaper mode shows the dark pictures first when it is turned on in DisplayX settings; off, no picture is measured at all. */
++    boolean darkFirst;
++    /** gtv_home's Continue watching row; off in DisplayX settings, nothing is read and no poster is kept. */
++    boolean continueWatching = true;
 +    /** Menus that open on landing on the Inputs and Wi-Fi buttons (theme key hover_menus; see HoverMenu). */
 +    boolean hoverMenus;
 +    /** The highlighted tile glows in its own colour (theme key tile_glow; see TileGlow). */
@@ -4121,7 +4136,7 @@ index eaccada9..3af64c09 100644
      /** The glow in the focused app's colour behind the dock (config.xml, ambient_glow); false keeps the background plain. */
      final boolean ambientGlow;
      /** The focus highlight in the focused app's colour on every tile (config.xml, app_glow), as cinematic_home does for the dock. */
-@@ -410,7 +485,17 @@ final class Config {
+@@ -410,7 +493,17 @@ final class Config {
  
      /** The folder the theme tools push into; null when external storage is unavailable. */
      static File dir(Context ctx) {
@@ -4140,7 +4155,7 @@ index eaccada9..3af64c09 100644
      }
  
      static Config load(Context ctx) {
-@@ -674,7 +759,7 @@ final class Config {
+@@ -674,7 +767,7 @@ final class Config {
          Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                  string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
  
@@ -4149,7 +4164,7 @@ index eaccada9..3af64c09 100644
                  packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                  Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
                  openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
-@@ -689,6 +774,41 @@ final class Config {
+@@ -689,6 +782,43 @@ final class Config {
                  Math.max(0, Math.min(90, clockWallpaperDim)), clockGlow, glassStyle, singleRow && dockRow, dockBandAll, lunar, lunarOffset,
                  dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly,
                  Math.max(0, Math.min(600, openOnStartNetworkWait)), iconOnlyVpn);
@@ -4182,7 +4197,9 @@ index eaccada9..3af64c09 100644
 +        cfg.wallpaperTextColour = json != null && bool(json, "wallpaper_text_colour", false);
 +        cfg.ambientStrength = json == null ? 100 : integer(json, "ambient_strength", 100, 10, 100);
 +        cfg.gtvPlainTiles = json != null && bool(json, "gtv_plain_tiles", false);
-+        cfg.gtvAppBanners = json != null && "banner".equals(json.optString("app_icon_shape"));
++        cfg.gtvAppBanners = appBanners(choices.getString(APP_ICON_SHAPE_KEY, null), json == null ? null : json.optString("app_icon_shape"));
++        cfg.darkFirst = choices.getBoolean(DARK_FIRST_KEY, false);
++        cfg.continueWatching = choices.getBoolean(CONTINUE_WATCHING_KEY, true);
 +        cfg.hoverMenus = json != null && bool(json, "hover_menus", false);
 +        cfg.tileGlow = json != null && bool(json, "tile_glow", false);
 +        if (json != null) cfg.watchApps = stringList(json, "watch_apps", cfg.watchApps);
@@ -4191,7 +4208,19 @@ index eaccada9..3af64c09 100644
      }
  
      /**
-@@ -776,7 +896,7 @@ final class Config {
+@@ -741,6 +871,11 @@ final class Config {
+         }
+     }
+ 
++    /** Whether the apps row shows banners: the shape chosen on the TV, or the theme's when none is saved. */
++    static boolean appBanners(String chosen, String theme) {
++        return "banner".equals(chosen != null ? chosen : theme);
++    }
++
+     /** The dock band opacity chosen in Launcher settings, or the theme's when none (or an out-of-range one) is saved. */
+     static int chosenDockOpacity(int chosen, int theme) {
+         return chosen >= 30 && chosen <= 100 ? chosen : theme;
+@@ -776,7 +911,7 @@ final class Config {
          } else {
              try (FileOutputStream out = new FileOutputStream(copy)) {
                  out.write(json.toString().getBytes(StandardCharsets.UTF_8));
@@ -4200,7 +4229,7 @@ index eaccada9..3af64c09 100644
                  Log.w(TAG, "could not keep a copy of " + file + ": " + e.getMessage());
              }
          }
-@@ -796,7 +916,7 @@ final class Config {
+@@ -796,7 +931,7 @@ final class Config {
              String text = new String(buf, 0, n, StandardCharsets.UTF_8);
              if (text.startsWith("\uFEFF")) text = text.substring(1);   // Windows editors add a BOM
              return new JSONObject(text);
@@ -4209,6 +4238,306 @@ index eaccada9..3af64c09 100644
              Log.w(TAG, "ignoring " + file + ": " + e.getMessage());
              return null;
          }
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/DisplayXPanel.java b/launcher/app/src/main/java/com/gathin/tvhome/DisplayXPanel.java
+new file mode 100644
+index 00000000..e2702c6a
+--- /dev/null
++++ b/launcher/app/src/main/java/com/gathin/tvhome/DisplayXPanel.java
+@@ -0,0 +1,294 @@
++package com.gathin.tvhome;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.drawable.GradientDrawable;
++import android.util.TypedValue;
++import android.view.Gravity;
++import android.view.KeyEvent;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.ViewOutlineProvider;
++import android.widget.ImageView;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import java.util.List;
++
++/** What opens under gtv_home's DisplayX icon: how the apps look, the way into moving them, and two things to
++ *  turn on or off. OK applies a card at once and the panel stays open, so the rows behind it show the change. */
++final class DisplayXPanel implements HoverMenu.Panel {
++
++    /** Home: what the cards show and change. */
++    interface Host {
++        /** The first apps' pictures, as banners or as icons; an app without a banner gives its icon. */
++        List<Bitmap> pictures(boolean banners, int count);
++        boolean banners();
++        void setBanners(boolean on);
++        boolean darkFirst();
++        void setDarkFirst(boolean on);
++        boolean continueWatching();
++        void setContinueWatching(boolean on);
++        /** Leaves the panel for the apps row, whose tiles can then be moved. */
++        void reorder();
++    }
++
++    private static final int REORDER = 2;   // its column in the first row: an action, never the chosen one
++    // One colour a setting, so that four settings do not read as parts of one.
++    private static final int BLUE = 0xFF1B3354, BLUE_TEXT = 0xFFA6CEFF, VIOLET = 0xFF3A2860, VIOLET_TEXT = 0xFFD3BDFF,
++            TEAL = 0xFF12413D, TEAL_TEXT = 0xFF93E6D8, AMBER = 0xFF552D1A, AMBER_TEXT = 0xFFFFC49F;
++    private static final int FOCUS = 0xFFD3E3F5;
++    private static final int[] NIGHT = {0xFF05070C, 0xFF14264A}, DUSK = {0xFF2A1530, 0xFF050407}, DAY = {0xFF8CC4F0, 0xFFF3E2B8},
++            SEA = {0xFF1F6F78, 0xFF0E2A33}, GOLD = {0xFFE0A040, 0xFF6B3410}, ROSE = {0xFFB8405E, 0xFF3A1030};
++
++    private final Context ctx;
++    private final float density;
++    private final Host host;
++    private final View[][] cards = {new View[3], new View[2]};
++    private final String[][] words = {new String[3], new String[2]};
++    private final TextView[][] marks = {new TextView[3], new TextView[2]};
++
++    DisplayXPanel(Context ctx, float density, Host host) {
++        this.ctx = ctx;
++        this.density = density;
++        this.host = host;
++    }
++
++    @Override
++    public int widthDp() {
++        return 470;
++    }
++
++    @Override
++    public void fill(LinearLayout into, Runnable leave) {
++        TextView title = text(18, 0xFFFFFFFF, "DisplayX settings");
++        title.setPadding(dp(8), dp(6), dp(8), dp(2));
++        into.addView(title);
++        LinearLayout top = pair(into), bottom = pair(into);
++        LinearLayout icons = block(BLUE);
++        icons.addView(title("App icons", BLUE_TEXT));
++        LinearLayout choices = new LinearLayout(ctx);
++        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++        under.topMargin = dp(7);
++        icons.addView(choices, under);
++        place(top, icons, 2f);
++        choice(choices, 0, "Round", "Up to 10 in view", apps(false), leave);
++        choice(choices, 1, "Banners", "Up to 6 in view", apps(true), leave);
++        setting(top, 0, REORDER, VIOLET, VIOLET_TEXT, "Reorder apps", "Move them left\nor right on Home", tilted(), leave);
++        setting(bottom, 1, 0, TEAL, TEAL_TEXT, "Smart wallpapers", "Dark pictures first\nBest with 3 GB RAM or more", walls(NIGHT, DUSK, DAY), leave);
++        // 56 MB against 50 on a TCL 55Q6C with 7 shows in the row (2027-01-02).
++        setting(bottom, 1, 1, AMBER, AMBER_TEXT, "Continue watching", "The row on Home\nOff saves about 6 MB of RAM", walls(SEA, GOLD, ROSE), leave);
++        paintMarks();
++    }
++
++    /** The chosen card of the first choice. */
++    @Override
++    public View first() {
++        return cards[0][host.banners() ? 1 : 0];
++    }
++
++    private void choose(int row, int column) {
++        if (row == 0 && column == REORDER) {
++            host.reorder();
++            return;
++        }
++        if (row == 0) {
++            if (host.banners() != (column == 1)) host.setBanners(column == 1);
++        } else if (column == 0) {
++            host.setDarkFirst(!host.darkFirst());
++        } else {
++            host.setContinueWatching(!host.continueWatching());
++        }
++        paintMarks();
++    }
++
++    private void paintMarks() {
++        boolean[][] on = {{!host.banners(), host.banners(), false}, {host.darkFirst(), host.continueWatching()}};
++        for (int row = 0; row < 2; row++) {
++            for (int column = 0; column < cards[row].length; column++) {
++                boolean is = on[row][column];
++                TextView mark = marks[row][column];
++                boolean focused = cards[row][column] != null && cards[row][column].isFocused();
++                if (mark == null) return;   // still being filled
++                mark.setText(row == 1 ? (is ? "On" : "Off") : is ? "\u2713" : "");
++                mark.setTextColor(row == 1 && is || focused ? 0xFF101010 : 0xFFFFFFFF);
++                if (row == 1) mark.setBackground(round(is ? 0xFF4CD471 : focused ? 0x26000000 : 0x33FFFFFF, 11));
++                // For a screen reader; setStateDescription is Android 11 and up only.
++                cards[row][column].setContentDescription(words[row][column] + (row == 1 ? (is ? ", On" : ", Off") : is ? ", Chosen" : ""));
++            }
++        }
++    }
++
++    /** One of the two looks inside the App icons block: its picture, its name and a tick. */
++    private void choice(LinearLayout into, int column, String name, String detail, View picture, Runnable leave) {
++        LinearLayout card = new LinearLayout(ctx);
++        card.setOrientation(LinearLayout.VERTICAL);
++        card.setPadding(dp(6), dp(6), dp(6), dp(7));
++        card.addView(picture, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
++        TextView title = text(16, 0xFFFFFFFF, name), mark = text(16, 0xFFFFFFFF, ""), under = text(14, 0, detail);
++        LinearLayout line = line(title, mark);
++        line.setPadding(dp(2), dp(6), dp(2), dp(2));
++        card.addView(line);
++        under.setPadding(dp(2), 0, 0, 0);
++        card.addView(under);
++        place(into, card, 1f);
++        wire(card, 0, column, 0x24FFFFFF, 0xFFFFFFFF, title, mark, under, "App icons, " + name + ", " + detail, leave);
++    }
++
++    /** A setting of its own: one block in its own colour, all of it the button. */
++    private void setting(LinearLayout into, int row, int column, int colour, int titleColour, String name, String detail, View picture, Runnable leave) {
++        LinearLayout block = block(colour);
++        TextView title = title(name, titleColour), mark = text(14, 0xFFFFFFFF, ""), under = text(14, 0, detail);
++        mark.setPadding(dp(9), dp(3), dp(9), dp(3));
++        mark.setVisibility(row == 1 ? View.VISIBLE : View.GONE);
++        block.addView(line(title, mark));
++        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
++        lp.topMargin = lp.bottomMargin = dp(7);
++        block.addView(picture, lp);
++        under.setSingleLine(false);
++        under.setLineSpacing(dp(2), 1f);
++        block.addView(under);
++        place(into, block, 1f);
++        wire(block, row, column, colour, titleColour, title, mark, under, name + ", " + detail.replace('\n', ' '), leave);
++    }
++
++    /** Focus, OK and the arrows of one card. */
++    private void wire(View card, int row, int column, int rest, int titleColour, TextView title, TextView mark, TextView under, String said, Runnable leave) {
++        cards[row][column] = card;
++        marks[row][column] = mark;
++        words[row][column] = said;
++        card.setFocusable(true);
++        card.setOnClickListener(v -> choose(row, column));
++        View.OnFocusChangeListener paint = (v, focused) -> {
++            card.setBackground(round(focused ? FOCUS : rest, 12));
++            title.setTextColor(focused ? 0xFF101010 : titleColour);
++            under.setTextColor(focused ? 0xCC101010 : 0xCCFFFFFF);
++            paintMarks();
++        };
++        card.setOnFocusChangeListener(paint);
++        card.setBackground(round(rest, 12));
++        under.setTextColor(0xCCFFFFFF);
++        // Every arrow is answered here: Android's own search would go from a card to whatever lies behind the panel.
++        card.setOnKeyListener((v, code, event) -> {
++            int toRow = row, toColumn = column;
++            if (code == KeyEvent.KEYCODE_DPAD_LEFT) toColumn = Math.max(0, column - 1);
++            else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) toColumn = Math.min(cards[row].length - 1, column + 1);
++            else if (code == KeyEvent.KEYCODE_DPAD_DOWN) toRow = 1;
++            else if (code == KeyEvent.KEYCODE_DPAD_UP) toRow = row - 1;
++            else return false;
++            if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
++            if (toRow < 0) leave.run();
++            else cards[toRow][Math.min(toColumn, cards[toRow].length - 1)].requestFocus();
++            return true;
++        });
++    }
++
++    private LinearLayout block(int colour) {
++        LinearLayout block = new LinearLayout(ctx);
++        block.setOrientation(LinearLayout.VERTICAL);
++        block.setPadding(dp(9), dp(9), dp(9), dp(9));
++        block.setBackground(round(colour, 12));
++        return block;
++    }
++
++    private TextView title(String words, int colour) {
++        TextView t = text(16, colour, words);
++        t.setPadding(dp(2), dp(2), 0, dp(2));
++        return t;
++    }
++
++    private LinearLayout line(TextView title, TextView mark) {
++        LinearLayout line = new LinearLayout(ctx);
++        line.setGravity(Gravity.CENTER_VERTICAL);
++        line.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
++        line.addView(mark);
++        return line;
++    }
++
++    /** Side by side, each as tall as its tallest neighbour. */
++    private void place(LinearLayout into, View view, float weight) {
++        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
++        if (into.getChildCount() > 0) lp.leftMargin = dp(9);
++        into.addView(view, lp);
++    }
++
++    private View apps(boolean banners) {
++        LinearLayout strip = strip();
++        for (Bitmap picture : host.pictures(banners, banners ? 2 : 3)) {
++            ImageView view = new ImageView(ctx);
++            view.setImageBitmap(picture);
++            view.setScaleType(ImageView.ScaleType.CENTER_CROP);
++            GradientDrawable shape = round(0xFF2B2B2B, 4);
++            if (!banners) shape.setShape(GradientDrawable.OVAL);
++            view.setBackground(shape);
++            view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
++            view.setClipToOutline(true);
++            add(strip, view, new LinearLayout.LayoutParams(dp(banners ? 53 : 30), dp(30)));
++        }
++        return strip;
++    }
++
++    /** Three icons caught mid-wiggle. */
++    private View tilted() {
++        LinearLayout strip = (LinearLayout) apps(false);
++        for (int i = 0; i < strip.getChildCount(); i++) strip.getChildAt(i).setRotation(i % 2 == 0 ? -12 : 12);
++        return strip;
++    }
++
++    /** Drawn, not the person's own pictures: a folder of dark ones alone would show no difference between the two. */
++    private View walls(int[]... pictures) {
++        LinearLayout strip = strip();
++        for (int[] colours : pictures) {
++            GradientDrawable picture = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colours);
++            picture.setCornerRadius(dp(4));
++            picture.setStroke(dp(1), 0x99FFFFFF);
++            View view = new View(ctx);
++            view.setBackground(picture);
++            add(strip, view, new LinearLayout.LayoutParams(0, dp(30), 1f));
++        }
++        return strip;
++    }
++
++    private void add(LinearLayout strip, View view, LinearLayout.LayoutParams lp) {
++        if (strip.getChildCount() > 0) lp.leftMargin = dp(5);
++        strip.addView(view, lp);
++    }
++
++    private LinearLayout strip() {
++        LinearLayout strip = new LinearLayout(ctx);
++        strip.setGravity(Gravity.CENTER_VERTICAL);
++        strip.setPadding(dp(5), 0, dp(5), 0);
++        strip.setBackground(round(0xFF0D1620, 7));
++        return strip;
++    }
++
++    private LinearLayout pair(LinearLayout into) {
++        LinearLayout pair = new LinearLayout(ctx);
++        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
++        lp.setMargins(dp(6), dp(8), dp(6), dp(2));
++        into.addView(pair, lp);
++        return pair;
++    }
++
++    private TextView text(float sp, int color, String words) {
++        TextView t = new TextView(ctx);
++        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
++        t.setTextColor(color);
++        t.setTypeface(ctx.getResources().getFont(R.font.outfit));
++        t.setIncludeFontPadding(false);
++        t.setSingleLine(true);
++        t.setText(words);
++        return t;
++    }
++
++    private GradientDrawable round(int color, float radiusDp) {
++        GradientDrawable d = new GradientDrawable();
++        d.setColor(color);
++        d.setCornerRadius(dp(radiusDp));
++        return d;
++    }
++
++    private int dp(float v) {
++        return (int) (v * density + 0.5f);
++    }
++}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/EdgeFade.java b/launcher/app/src/main/java/com/gathin/tvhome/EdgeFade.java
 new file mode 100644
 index 00000000..35f80685
@@ -4380,10 +4709,10 @@ index 00000000..74135eee
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
 new file mode 100644
-index 00000000..1d39f2b7
+index 00000000..827809a2
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/GtvHome.java
-@@ -0,0 +1,2091 @@
+@@ -0,0 +1,2310 @@
 +package com.gathin.tvhome;
 +
 +import android.animation.ArgbEvaluator;
@@ -4640,7 +4969,16 @@ index 00000000..1d39f2b7
 +    private final List<ImageView> topIcons = new ArrayList<>();
 +    private final Random random = new Random();
 +    private final View watchScroll, watchLabel, appScroll, appsLabel, pillsBar, iconBar;
-+    private final View inputsButton;
++    private final View inputsButton, dxButton;
++    private boolean dxOut;                  // the DisplayX icon is out from behind the gear
++    private ValueAnimator dxSlide;
++    private List<AppIcon> shownApps = new ArrayList<>();
++    private boolean arranging;              // the apps row wiggles and its tiles can be moved
++    private View carried;                   // the tile picked up, or null
++    private ValueAnimator wiggle;
++    private final Runnable leftAlone = () -> {
++        if (arranging) endArrange();
++    };
 +    private View shade, shadeLeft;
 +    private final HoverMenu menu;
 +    private final TileGlow tileGlow;
@@ -4683,7 +5021,7 @@ index 00000000..1d39f2b7
 +    private final Runnable nextWall = new Runnable() {
 +        @Override public void run() {
 +            if (!running) return;
-+            boolean darkFirst = quiet;
++            boolean darkFirst = quiet && cfg.darkFirst;
 +            boolean first = wallFront.getDrawable() == null;
 +            worker.execute(() -> {
 +                // At start-up the TV is too busy to find and decode a 4K picture quickly: show the small copy of
@@ -4792,10 +5130,14 @@ index 00000000..1d39f2b7
 +        ((LinearLayout.LayoutParams) wifiButton.getLayoutParams()).leftMargin = dp(8);
 +        right.addView(wifiButton);
 +        View gear = iconButton(R.drawable.ic_settings, v -> actions.settings());
-+        gear.setOnKeyListener((v, code, event) -> code == KeyEvent.KEYCODE_DPAD_RIGHT);
 +        gear.setContentDescription(act.getString(R.string.settings));
 +        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = dp(8);
 +        right.addView(gear);
++        dxButton = iconButton(R.drawable.ic_displayx_settings, null);
++        dxButton.setContentDescription("DisplayX settings");
++        dxButton.setPadding(dp(6), dp(6), dp(6), dp(6));   // room for its larger icon
++        dxButton.setVisibility(View.GONE);
++        right.addView(dxButton);
 +        TextClock clock = clock(18, 0xCCFFFFFF);
 +        smallClock = clock;
 +        smallClock.setVisibility(View.GONE);
@@ -4937,6 +5279,36 @@ index 00000000..1d39f2b7
 +        }
 +        menu = new HoverMenu(act, overlay, density, actions, inputsButton, wifiButton);
 +        menu.setCalm(calm);
++        menu.addPanel(dxButton, new DisplayXPanel(act, density, new DisplayXPanel.Host() {
++            @Override public List<Bitmap> pictures(boolean banners, int count) {
++                List<Bitmap> pictures = new ArrayList<>();
++                for (AppIcon app : shownApps) {
++                    if (pictures.size() < count) pictures.add(banners && app.banner != null ? app.banner : app.art);
++                }
++                return pictures;
++            }
++            @Override public boolean banners() { return cfg.gtvAppBanners; }
++            @Override public void setBanners(boolean on) {
++                choices().edit().putString(Config.APP_ICON_SHAPE_KEY, on ? "banner" : "circle").apply();
++                cfg.gtvAppBanners = on;
++                rebuilding = true;
++                fillAppRow();
++                rebuilding = false;
++            }
++            @Override public boolean darkFirst() { return cfg.darkFirst; }
++            @Override public void setDarkFirst(boolean on) {
++                choices().edit().putBoolean(Config.DARK_FIRST_KEY, on).apply();
++                cfg.darkFirst = on;
++            }
++            @Override public boolean continueWatching() { return cfg.continueWatching; }
++            @Override public void setContinueWatching(boolean on) {
++                choices().edit().putBoolean(Config.CONTINUE_WATCHING_KEY, on).apply();
++                cfg.continueWatching = on;
++                if (on) refresh();
++                else showWatch(Collections.emptyList(), Collections.emptyMap());
++            }
++            @Override public void reorder() { arrange(); }
++        }));
 +        overlay.getViewTreeObserver().addOnGlobalFocusChangeListener(focusWatch = (old, now) -> {
 +            if (rebuilding) return;   // placeFocus reports the tile focus ends on
 +            if (!quiet) {             // in wallpaper mode a rebuilt row stays out of sight; leaveQuiet does both
@@ -4945,6 +5317,13 @@ index 00000000..1d39f2b7
 +            }
 +            if (liquid != null) liquid.moved(now);
 +            if (cfg.gtvAppColour && now != null && now.getTag() instanceof Integer) tintBackdrop((Integer) now.getTag());
++            if (arranging && now != null && now.getParent() != appRow) endArrange();
++            if (now != null) slideDx(within(now, pillsBar) || within(now, iconBar) || within(now, menu.view()));
++            // The way to the icons passes the Apps pill: bring Home back, so the apps row shows what the panel changes.
++            if (now == dxButton && onApps) {
++                showPage(false);
++                overlay.post(menu::place);   // the small clock has left the bar
++            }
 +            menu.focusChanged(now);
 +            // The row label names the focused tile; with focus elsewhere it is the plain label again.
 +            if (now != null && now.getParent() != appRow) appName = null;
@@ -4963,6 +5342,151 @@ index 00000000..1d39f2b7
 +        if (color == Color.WHITE) color = NEUTRAL_TINT;
 +        tintNow = color;
 +        actions.backdrop(color);
++    }
++
++    private SharedPreferences choices() {
++        return act.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE);
++    }
++
++    /** The DisplayX icon comes out from behind the gear as focus enters the top bar and stays until it leaves, so Left
++     *  always undoes Right. Its width grows, so the icons before it make room and an open menu keeps to its button. */
++    private void slideDx(boolean out) {
++        if (out == dxOut) return;
++        dxOut = out;
++        if (dxSlide != null) dxSlide.cancel();
++        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) dxButton.getLayoutParams();
++        float from = dxButton.getVisibility() == View.VISIBLE ? lp.width / (float) dp(40) : 0f;
++        dxButton.setVisibility(View.VISIBLE);
++        ValueAnimator slide = ValueAnimator.ofFloat(from, out ? 1f : 0f);
++        dxSlide = slide;
++        slide.setDuration(calm ? 0 : 200);
++        slide.setInterpolator(new DecelerateInterpolator(1.6f));
++        slide.addUpdateListener(a -> {
++            float f = (float) a.getAnimatedValue();
++            lp.width = Math.round(dp(40) * f);
++            lp.leftMargin = Math.round(dp(8) * f);
++            dxButton.setLayoutParams(lp);
++            dxButton.setAlpha(f);
++            if (!out && f == 0f) dxButton.setVisibility(View.GONE);
++            if (liquid != null) liquid.invalidate();
++            overlay.post(menu::place);   // after the layout at this width
++        });
++        slide.start();
++    }
++
++    // ---- moving the apps (DisplayX settings, Reorder) ---------------------------------------------------------------
++
++    private static final long ARRANGE_MS = 60_000;   // left alone this long, the row settles and wallpaper mode can come
++
++    private File orderFile() {
++        return new File(act.getFilesDir(), "gtv_order.txt");   // Order.FILE_NAME is the dock layout's, keyed by component
++    }
++
++    /** The tiles wiggle; OK picks one up, Left and Right move it, OK or Back puts it down, Back again is done. */
++    private void arrange() {
++        if (appRow.getChildCount() < 2) return;
++        arranging = true;
++        main.postDelayed(leftAlone, ARRANGE_MS);
++        appsLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // a screen reader hears each step
++        appsLabel.setTranslationY(-dp(9));   // clear of the larger tile
++        appRow.getChildAt(0).requestFocus();
++        if (calm) return;   // reduced motion: the label alone says what the row is doing
++        // As on an iPhone: a small turn and a smaller bounce, each tile a little out of step with the next. One clock for
++        // the whole row, and only the tiles on screen are touched.
++        wiggle = ValueAnimator.ofFloat(0f, 1f);
++        wiggle.setRepeatCount(ValueAnimator.INFINITE);
++        float turn = cfg.gtvAppBanners ? 1f : 2f, bounce = 0.8f * density;
++        long began = SystemClock.uptimeMillis();
++        long[] drawn = {0};
++        wiggle.addUpdateListener(a -> {
++            long now = SystemClock.uptimeMillis();
++            if (now - drawn[0] < 30) return;   // every other frame is enough for this, at half the work
++            drawn[0] = now;
++            double at = (now - began) * 2 * Math.PI;
++            for (int i = 0; i < appRow.getChildCount(); i++) {
++                View tile = appRow.getChildAt(i);
++                boolean seen = tile.getRight() > appScroll.getScrollX() && tile.getLeft() < appScroll.getScrollX() + appScroll.getWidth();
++                // The one with focus holds still: it is being read, and the glass rim sits on it.
++                boolean still = tile.isFocused() || !seen;
++                int step = 250 + i * 37 % 60;   // ms a swing, 250 to 309
++                tile.setRotation(still ? 0f : turn * (float) Math.sin(at / step + i * 1.7));
++                tile.setTranslationY(still ? 0f : bounce * (float) Math.sin(at / (step * 0.9) + i * 2.3));
++            }
++        });
++        wiggle.start();
++    }
++
++    private boolean arrangeKey(View v, int code, KeyEvent event) {
++        main.removeCallbacks(leftAlone);
++        main.postDelayed(leftAlone, ARRANGE_MS);
++        if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) return true;
++        if (carried == null) return ROW_END.onKey(v, code, event);
++        if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
++        if (event.getAction() == KeyEvent.ACTION_DOWN) moveCarried(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
++        return true;
++    }
++
++    private void pickOrDrop(View tile) {
++        carried = carried == null ? tile : null;
++        float scale = carried != null ? (cfg.gtvAppBanners ? 1.2f : 1.32f) : cfg.gtvAppBanners ? 1.06f : 1.08f;
++        // Picked up: larger, ringed and washed in amber (few app icons are), the others stepping back.
++        GradientDrawable held = null;
++        if (carried != null) {
++            held = round(0x33FFB300, dp(10));
++            held.setStroke(dp(4), 0xFFFFB300);
++            if (!cfg.gtvAppBanners) held.setShape(GradientDrawable.OVAL);
++        }
++        tile.setForeground(held);
++        for (int i = 0; i < appRow.getChildCount(); i++) {
++            appRow.getChildAt(i).animate().alpha(carried == null || appRow.getChildAt(i) == carried ? 1f : 0.5f).setDuration(calm ? 0 : 140).start();
++        }
++        tile.animate().scaleX(scale).scaleY(scale).setDuration(calm ? 0 : 140)
++                .setUpdateListener(a -> { if (liquid != null) liquid.invalidate(); }).start();
++        paintLabels();
++    }
++
++    /** The neighbour changes sides, so the carried tile keeps focus; both slide to their new place. */
++    private void moveCarried(int by) {
++        int from = appRow.indexOfChild(carried), to = from + by;
++        if (to < 0 || to >= appRow.getChildCount()) return;
++        View other = appRow.getChildAt(to);
++        Collections.swap(shownApps, from, to);
++        appRow.removeView(other);
++        appRow.addView(other, from);
++        for (int i = 0; i < 2; i++) ((LinearLayout.LayoutParams) appRow.getChildAt(i).getLayoutParams()).leftMargin = i == 0 ? 0 : dp(15);
++        int step = by * (carried.getWidth() + dp(15));
++        for (View tile : new View[] {carried, other}) {
++            tile.setTranslationX(tile == carried ? -step : step);
++            tile.animate().translationX(0f).setDuration(calm ? 0 : 140)
++                    .setUpdateListener(a -> { if (liquid != null) liquid.invalidate(); }).start();
++        }
++        keepInView(carried);
++        overlay.post(this::followScroll);   // the glow, once the tile is laid out at its new place
++    }
++
++    private void endArrange() {
++        arranging = false;
++        main.removeCallbacks(leftAlone);
++        if (carried != null) pickOrDrop(carried);
++        if (wiggle != null) wiggle.cancel();
++        wiggle = null;
++        appsLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
++        for (int i = 0; i < appRow.getChildCount(); i++) {
++            appRow.getChildAt(i).setRotation(0f);
++            appRow.getChildAt(i).setTranslationY(0f);
++        }
++        appsLabel.setTranslationY(0f);
++        paintLabels();
++        List<String> keys = new ArrayList<>();
++        for (AppIcon app : shownApps) keys.add(app.pkg);
++        if (!keys.equals(appKeys)) {
++            appKeys = keys;
++            rebuilding = true;
++            fillGrid(shownApps);
++            rebuilding = false;
++            worker.execute(() -> Order.save(orderFile(), new Order(Order.dockKey(cfg.dockApps), keys)));
++        }
++        if (running) refresh();
 +    }
 +
 +    private void followScroll() {
@@ -5101,6 +5625,11 @@ index 00000000..1d39f2b7
 +
 +    /** Back on the Apps page returns to Home; true if it did. */
 +    boolean back() {
++        if (arranging) {
++            if (carried != null) pickOrDrop(carried);
++            else endArrange();
++            return true;
++        }
 +        if (menu.back()) return true;
 +        if (!onApps) return false;
 +        goHome();
@@ -5394,7 +5923,7 @@ index 00000000..1d39f2b7
 +    }
 +
 +    private void enterQuiet() {
-+        if (!running || onApps || quiet || menu.isOpen() || act.hasWindowFocus() == false) {
++        if (!running || onApps || quiet || arranging || menu.isOpen() || act.hasWindowFocus() == false) {
 +            idle();
 +            return;
 +        }
@@ -5503,6 +6032,7 @@ index 00000000..1d39f2b7
 +    }
 +
 +    void onPause() {
++        if (arranging) endArrange();
 +        main.removeCallbacks(goQuiet);
 +        running = false;
 +        main.removeCallbacks(retryArt);
@@ -5628,7 +6158,7 @@ index 00000000..1d39f2b7
 +    }
 +
 +    private void refreshWatch(Map<String, Bitmap> known) {
-+        List<WatchPanel.Item> read = WatchPanel.read(act, MAX_WATCH, cfg.watchApps);
++        List<WatchPanel.Item> read = cfg.continueWatching ? WatchPanel.read(act, MAX_WATCH, cfg.watchApps) : Collections.emptyList();
 +        Map<String, Bitmap> loaded = new HashMap<>();
 +        boolean offline = false;
 +        for (WatchPanel.Item item : read) {
@@ -5653,6 +6183,7 @@ index 00000000..1d39f2b7
 +    // ---- Continue watching ----------------------------------------------------------------------
 +
 +    private void showWatch(List<WatchPanel.Item> read, Map<String, Bitmap> loaded) {
++        if (!cfg.continueWatching && !read.isEmpty()) return;   // read before it was turned off
 +        boolean moreArt = !art.keySet().containsAll(loaded.keySet());
 +        art.clear();
 +        art.putAll(loaded);
@@ -5724,6 +6255,7 @@ index 00000000..1d39f2b7
 +    /** Up from a page's top row lands on that page's own tab. Android took the nearest view, which from Continue watching
 +     *  was the other tab, and landing on a tab turns the page. */
 +    private boolean tileKey(View v, int code, KeyEvent event) {
++        if (arranging) return arrangeKey(v, code, event);
 +        Object row = v.getParent();
 +        boolean top = row == watchRow || row == appGrid.getChildAt(0) || (row == appRow && watchRow.getChildCount() == 0);
 +        if (code != KeyEvent.KEYCODE_DPAD_UP || !top) return ROW_END.onKey(v, code, event);
@@ -5738,7 +6270,9 @@ index 00000000..1d39f2b7
 +
 +    private void paintLabels() {
 +        ((TextView) watchLabel).setText(rowText(WATCH_LABEL, watchName, noticeOn == watchLabel));
-+        ((TextView) appsLabel).setText(rowText(APPS_LABEL, appName, noticeOn == appsLabel));
++        if (arranging) ((TextView) appsLabel).setText(appName == null ? "" : carried != null
++                ? "Left or Right moves " + appName + "  ·  OK puts it down" : appName + "  ·  OK picks it up  ·  Back when done");
++        else ((TextView) appsLabel).setText(rowText(APPS_LABEL, appName, noticeOn == appsLabel));
 +    }
 +
 +    /** The pressed tile's app is no longer on the TV: its row says so where it named the tile. The row may be rebuilt and
@@ -5864,7 +6398,10 @@ index 00000000..1d39f2b7
 +            if (app.open != null) apps.add(app);
 +        }
 +        List<String> order = cfg.dockApps;
++        Map<String, Integer> own = Order.ranks(Order.load(orderFile()), order);
 +        Collections.sort(apps, (a, b) -> {
++            int moved = Order.compare(own, a.pkg, b.pkg);
++            if (moved != 0) return moved;
 +            int x = order.indexOf(a.pkg), y = order.indexOf(b.pkg);
 +            if (x >= 0 || y >= 0) return Integer.compare(x < 0 ? Integer.MAX_VALUE : x, y < 0 ? Integer.MAX_VALUE : y);
 +            return a.label.compareToIgnoreCase(b.label);
@@ -6335,16 +6872,24 @@ index 00000000..1d39f2b7
 +        }).start();
 +    }
 +
++    /** Call with rebuilding set. */
++    private void fillAppRow() {
++        appRow.removeAllViews();
++        for (int i = 0; i < shownApps.size(); i++) appRow.addView(appTile(shownApps.get(i), i));
++    }
++
 +    private void showApps(List<AppIcon> apps) {
 +        if (apps == null) return;
++        if (arranging) {   // an app came or went meanwhile: keep the order so far, then read the apps again with it
++            endArrange();
++            return;
++        }
 +        ViewGroup was = appRow.hasFocus() ? appRow : appGrid.hasFocus() ? appGrid : null;
 +        List<String> keys = new ArrayList<>();
 +        rebuilding = true;
-+        appRow.removeAllViews();
-+        for (int i = 0; i < apps.size(); i++) {
-+            keys.add(apps.get(i).pkg);
-+            appRow.addView(appTile(apps.get(i), i));
-+        }
++        shownApps = apps;
++        fillAppRow();
++        for (AppIcon app : apps) keys.add(app.pkg);
 +        appKeys = keys;
 +        fillGrid(apps);
 +        rebuilding = false;
@@ -6468,7 +7013,10 @@ index 00000000..1d39f2b7
 +            }
 +        });
 +        circle.setOnKeyListener(this::tileKey);
-+        circle.setOnClickListener(v -> openApp(app));
++        circle.setOnClickListener(v -> {
++            if (arranging) pickOrDrop(v);
++            else openApp(app);
++        });
 +        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(appWidth(), appHeight());
 +        if (index > 0) outer.leftMargin = dp(15);
 +        circle.setLayoutParams(outer);
@@ -6632,10 +7180,10 @@ index 00000000..a7b5f52a
 +}
 diff --git a/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java b/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java
 new file mode 100644
-index 00000000..16d394d6
+index 00000000..7fca4d08
 --- /dev/null
 +++ b/launcher/app/src/main/java/com/gathin/tvhome/HoverMenu.java
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,371 @@
 +package com.gathin.tvhome;
 +
 +import android.app.Activity;
@@ -6682,12 +7230,23 @@ index 00000000..16d394d6
 +        void wifiSettings();
 +    }
 +
++    /** A menu of another make than rows, under a button of its own (see DisplayXPanel). */
++    interface Panel {
++        int widthDp();
++        /** leave puts focus back on the button. */
++        void fill(LinearLayout into, Runnable leave);
++        /** Where Down from the button goes. */
++        View first();
++    }
++
 +    private final Activity act;
 +    private final FrameLayout parent;
 +    private final float density;
 +    private final Actions actions;
 +    private final View inputsButton, wifiButton;
 +    private final LinearLayout hover;
++    private View panelButton;
++    private Panel panel;
 +    private View owner;
 +    private boolean calm;
 +
@@ -6706,19 +7265,28 @@ index 00000000..16d394d6
 +        hover.setPadding(dp(6), dp(6), dp(6), dp(6));
 +        hover.setVisibility(View.GONE);
 +        parent.addView(hover, new FrameLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
-+        View.OnClickListener toggle = v -> {
++        wire(inputsButton);
++        wire(wifiButton);
++    }
++
++    /** A third button, whose menu the panel fills. */
++    void addPanel(View button, Panel panel) {
++        panelButton = button;
++        this.panel = panel;
++        wire(button);
++    }
++
++    private void wire(View button) {
++        button.setOnClickListener(v -> {
 +            if (owner == v) hide();
 +            else show(v);
-+        };
-+        View.OnKeyListener intoMenu = (v, code, event) -> {
++        });
++        button.setOnKeyListener((v, code, event) -> {
++            if (code == KeyEvent.KEYCODE_DPAD_RIGHT && v == panelButton) return true;   // the bar's end: Android went on to a row
 +            if (code != KeyEvent.KEYCODE_DPAD_DOWN || owner == null) return false;
 +            if (event.getAction() == KeyEvent.ACTION_DOWN) focusFirst();
 +            return true;
-+        };
-+        inputsButton.setOnClickListener(toggle);
-+        wifiButton.setOnClickListener(toggle);
-+        inputsButton.setOnKeyListener(intoMenu);
-+        wifiButton.setOnKeyListener(intoMenu);
++        });
 +    }
 +
 +    private int dp(float v) {
@@ -6734,8 +7302,9 @@ index 00000000..16d394d6
 +
 +    /** Call from a global focus listener. */
 +    void focusChanged(View now) {
-+        if (now == inputsButton || now == wifiButton) show(now);
-+        else if (now != null && now.getParent() != hover) hide();
++        if (now == null) return;
++        if (now == inputsButton || now == wifiButton || now == panelButton) show(now);
++        else if (!hover.hasFocus()) hide();
 +    }
 +
 +    /** Back: out of the menu, then closes it; true if it did either. */
@@ -6756,18 +7325,12 @@ index 00000000..16d394d6
 +        owner = button;
 +        hover.removeAllViews();
 +        boolean inputs = button == inputsButton;
-+        if (inputs) fillInputs();
++        boolean own = button == panelButton;
++        if (own) panel.fill(hover, button::requestFocus);
++        else if (inputs) fillInputs();
 +        else fillWifi();
-+        int width = dp(inputs ? 150 : 240);
-+        int[] at = new int[2], base = new int[2];
-+        button.getLocationInWindow(at);
-+        parent.getLocationInWindow(base);
-+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) hover.getLayoutParams();
-+        lp.width = width;
-+        lp.gravity = Gravity.TOP | Gravity.START;
-+        lp.leftMargin = Math.min(at[0] - base[0], parent.getWidth() - dp(58) - width);
-+        lp.topMargin = at[1] - base[1] + button.getHeight() + dp(10);
-+        hover.setLayoutParams(lp);
++        hover.getLayoutParams().width = dp(own ? panel.widthDp() : inputs ? 150 : 240);
++        place();
 +        hover.setVisibility(View.VISIBLE);
 +        hover.bringToFront();
 +        if (opening && !calm) {
@@ -6775,6 +7338,19 @@ index 00000000..16d394d6
 +            hover.setTranslationY(-dp(6));
 +            hover.animate().alpha(1f).translationY(0f).setDuration(160).start();
 +        }
++    }
++
++    /** Under its button; again at every step while the top bar makes room for an icon. */
++    void place() {
++        if (owner == null) return;
++        int[] at = new int[2], base = new int[2];
++        owner.getLocationInWindow(at);
++        parent.getLocationInWindow(base);
++        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) hover.getLayoutParams();
++        lp.gravity = Gravity.TOP | Gravity.START;
++        lp.leftMargin = Math.min(at[0] - base[0], parent.getWidth() - dp(58) - lp.width);
++        lp.topMargin = at[1] - base[1] + owner.getHeight() + dp(10);
++        hover.setLayoutParams(lp);
 +    }
 +
 +    /** reduced_motion: the menu is there at once, with no fade and no slide. */
@@ -6825,6 +7401,10 @@ index 00000000..16d394d6
 +    }
 +
 +    private void focusFirst() {
++        if (owner == panelButton) {
++            panel.first().requestFocus();
++            return;
++        }
 +        for (int i = 0; i < hover.getChildCount(); i++) {
 +            if (hover.getChildAt(i).isFocusable()) {
 +                hover.getChildAt(i).requestFocus();
@@ -9416,6 +9996,20 @@ index 00000000..76cba591
 +        }
 +    }
 +}
+diff --git a/launcher/app/src/main/res/drawable/ic_displayx_settings.xml b/launcher/app/src/main/res/drawable/ic_displayx_settings.xml
+new file mode 100644
+index 00000000..6ed6f33e
+--- /dev/null
++++ b/launcher/app/src/main/res/drawable/ic_displayx_settings.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- DisplayX settings: DX cut out of a gear. Larger than the bar's other icons, so the letters read from the sofa. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="27dp" android:height="27dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
++        android:pathData="M8.58,3Q9.41,2.65 9.67,1.79L9.78,1.43Q10.04,0.57 10.94,0.57L13.06,0.57Q13.96,0.57 14.22,1.43L14.33,1.79Q14.59,2.65 15.42,3L15.95,3.22Q16.78,3.56 17.57,3.13L17.9,2.95Q18.7,2.53 19.33,3.16L20.84,4.67Q21.47,5.3 21.05,6.1L20.87,6.43Q20.44,7.22 20.78,8.05L21,8.58Q21.35,9.41 22.21,9.67L22.57,9.78Q23.43,10.04 23.43,10.94L23.43,13.06Q23.43,13.96 22.57,14.22L22.21,14.33Q21.35,14.59 21,15.42L20.78,15.95Q20.44,16.78 20.87,17.57L21.05,17.9Q21.47,18.7 20.84,19.33L19.33,20.84Q18.7,21.47 17.9,21.05L17.57,20.87Q16.78,20.44 15.95,20.78L15.42,21Q14.59,21.35 14.33,22.21L14.22,22.57Q13.96,23.43 13.06,23.43L10.94,23.43Q10.04,23.43 9.78,22.57L9.67,22.21Q9.41,21.35 8.58,21L8.05,20.78Q7.22,20.44 6.43,20.87L6.1,21.05Q5.3,21.47 4.67,20.84L3.16,19.33Q2.53,18.7 2.95,17.9L3.13,17.57Q3.56,16.78 3.22,15.95L3,15.42Q2.65,14.59 1.79,14.33L1.43,14.22Q0.57,13.96 0.57,13.06L0.57,10.94Q0.57,10.04 1.43,9.78L1.79,9.67Q2.65,9.41 3,8.58L3.22,8.05Q3.56,7.22 3.13,6.43L2.95,6.1Q2.53,5.3 3.16,4.67L4.67,3.16Q5.3,2.53 6.1,2.95L6.43,3.13Q7.22,3.56 8.05,3.22ZM5.1,8.1H6.81A4.39,3.9 0 0 1 6.81,15.9H5.1ZM6.75,9.75H7.17A2.38,2.25 0 0 1 7.17,14.25H6.75ZM11.7,8.1L13.85,8.1L15.3,10.34L16.75,8.1L18.9,8.1L16.38,12L18.9,15.9L16.75,15.9L15.3,13.66L13.85,15.9L11.7,15.9L14.22,12Z" />
++</vector>
 diff --git a/launcher/app/src/main/res/layout-iw/activity_main.xml b/launcher/app/src/main/res/layout-iw/activity_main.xml
 index d1dc0fb3..299dedb0 100644
 --- a/launcher/app/src/main/res/layout-iw/activity_main.xml
@@ -9466,6 +10060,32 @@ index 14e30b9d..4c39525f 100644
          <item>com.amazon.tv.launcher/com.amazon.tv.launcher.ui.MainSettingsActivity</item>
      </string-array>
  
+diff --git a/launcher/app/src/test/java/com/gathin/tvhome/AppIconShapeTest.java b/launcher/app/src/test/java/com/gathin/tvhome/AppIconShapeTest.java
+new file mode 100644
+index 00000000..65875e24
+--- /dev/null
++++ b/launcher/app/src/test/java/com/gathin/tvhome/AppIconShapeTest.java
+@@ -0,0 +1,20 @@
++package com.gathin.tvhome;
++
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class AppIconShapeTest {
++    @Test public void theTvsChoiceWinsOverTheTheme() {
++        assertTrue(Config.appBanners("banner", "circle"));
++        assertFalse(Config.appBanners("circle", "banner"));
++    }
++
++    @Test public void withoutAChoiceTheThemeDecidesAndRoundIsTheDefault() {
++        assertTrue(Config.appBanners(null, "banner"));
++        assertFalse(Config.appBanners(null, "circle"));
++        assertFalse(Config.appBanners(null, ""));
++        assertFalse(Config.appBanners(null, null));
++    }
++}
 diff --git a/launcher/app/src/test/java/com/gathin/tvhome/ConfigDirTest.java b/launcher/app/src/test/java/com/gathin/tvhome/ConfigDirTest.java
 new file mode 100644
 index 00000000..899a1210
