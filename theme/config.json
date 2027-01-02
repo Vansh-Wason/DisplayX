@@ -11,6 +11,7 @@
   "hero_drop": 10,
   "watch_panel": false,
   "gtv_home": true,
+  "app_icon_shape": "circle",
   "glass_clock": true,
   "liquid_glass": true,
   "wallpaper_mode": true,
